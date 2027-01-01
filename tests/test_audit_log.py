@@ -33,7 +33,8 @@ def test_entry_is_printed_when_the_table_does_not_work(monkeypatch, tmp_path, ca
     with pretend_table(monkeypatch) as aws:
         aws.add_client_error("put_item", "AccessDeniedException")
         save_log(ENTRY, tmp_path / "log.jsonl")  # Must not stop the answer.
-    assert "How many orders?" in capsys.readouterr().err
+    printed = capsys.readouterr().err
+    assert "How many orders?" in printed and printed.startswith("APP_ERROR")
 
 
 def test_entry_goes_to_the_file_on_a_laptop(monkeypatch, tmp_path):

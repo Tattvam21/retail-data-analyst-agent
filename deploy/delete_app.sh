@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Take the app offline and stop the hourly cost.
-#   ./deploy/delete_app.sh         removes the running app; keeps the log table, images and secrets (about 1.25 dollars a month)
+#   ./deploy/delete_app.sh         removes the running app; keeps the log table, images, secrets and alarm (about 1.25 dollars a month)
 #   ./deploy/delete_app.sh --all   also removes those, including every audit log entry. This cannot be undone.
 set -euo pipefail
 export AWS_PAGER=""
@@ -40,9 +40,11 @@ for role in api-start api-run ui-start infrastructure; do
   done
   aws iam delete-role --role-name $NAME-$role
 done
-for part in api ui; do aws logs delete-log-group --log-group-name /$NAME/$part 2>/dev/null || true; done
 
 if [ $ALL = yes ]; then
+  aws cloudwatch delete-alarms --alarm-names $NAME-errors || true
+  aws sns delete-topic --topic-arn "arn:aws:sns:$REGION:$ACCOUNT:$NAME-alerts" || true
+  for part in api ui; do aws logs delete-log-group --log-group-name /$NAME/$part || true; done
   aws dynamodb delete-table --table-name $NAME-audit-log >/dev/null || true
   for part in api ui; do aws ecr delete-repository --repository-name $NAME-$part --force >/dev/null || true; done
   for secret in gemini-key page-password access-key; do

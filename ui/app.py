@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import sys
 import time
 from uuid import uuid4
 
@@ -22,18 +23,28 @@ EXAMPLES = [
 ]
 
 
+def report(problem: str) -> None:
+    """Write the problem in the log. Online, the word APP_ERROR rings the alarm."""
+    print(f"APP_ERROR {problem}", file=sys.stderr, flush=True)
+
+
 def ask_api(question: str) -> dict:
     """Return the reply, or a dict with an error message that is safe to show."""
     body = {"question": question, "chat_id": st.session_state.chat_id}
     try:
         response = httpx.post(f"{API_URL}/ask", json=body, headers={"X-API-Key": ACCESS_KEY}, timeout=180)
     except httpx.ConnectError:
+        report("cannot reach the backend")
         return {"error": "The backend is not running. Start the API, then ask again."}
-    except httpx.HTTPError:
+    except httpx.HTTPError as error:
+        report(f"no answer from the backend: {type(error).__name__}")
         return {"error": "The backend took too long to answer. Please ask again."}
     if response.status_code == 422:
         return {"error": "Please ask a question of up to 500 characters."}
-    if response.status_code in (429, 503):
+    if response.status_code >= 500:
+        report(f"the backend answered with {response.status_code}")
+    # Only our own backend answers in JSON. AWS can also answer for it, with a page that visitors should not see.
+    if response.status_code in (429, 503) and "json" in response.headers.get("content-type", ""):
         return {"error": response.json()["detail"]}
     if response.is_error:
         return {"error": "Something went wrong in the backend. Please ask again."}

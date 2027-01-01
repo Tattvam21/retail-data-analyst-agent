@@ -33,12 +33,27 @@ def test_page_shows_answer_table_sql_and_warning(page, monkeypatch):
     assert page.warning[0].value == "Please check."
 
 
-def test_page_says_when_the_api_is_not_running(page, monkeypatch):
+def test_page_says_when_the_api_is_not_running(page, monkeypatch, capfd):
     def no_connection(*args, **kwargs):
         raise httpx.ConnectError("refused")
     monkeypatch.setattr(httpx, "post", no_connection)
     page.chat_input[0].set_value("How many orders?").run()
     assert "not running" in page.error[0].value
+    assert "APP_ERROR" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("response, message, rings", [
+    (httpx.Response(503, html="<h1>503 Service Temporarily Unavailable</h1>"), "Something went wrong", True),
+    (httpx.Response(503, json={"detail": "Add your Gemini key"}), "Gemini key", True),
+    (httpx.Response(500, text="Internal Server Error"), "Something went wrong", True),
+    (httpx.Response(429, json={"detail": "Please wait a minute."}), "wait a minute", False),
+])
+def test_page_explains_problems_and_reports_only_real_errors(page, monkeypatch, capfd, response, message, rings):
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: response)
+    page.chat_input[0].set_value("How many orders?").run()
+    assert not page.exception
+    assert message in page.error[0].value
+    assert ("APP_ERROR" in capfd.readouterr().err) == rings
 
 
 def test_new_chat_clears_the_page(page, monkeypatch):

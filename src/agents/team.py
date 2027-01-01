@@ -188,7 +188,7 @@ class Team:
         except AIServiceError as error:
             state = state | {"answer": AI_BUSY}
             self.finish(state)
-            print(f"AI service problem: {error}", file=sys.stderr)
+            print(f"APP_ERROR AI service problem: {error}", file=sys.stderr, flush=True)  # Online, this word rings the alarm.
         return state
 
 

@@ -272,11 +272,13 @@ Start with at least 10 questions, then grow to 30. Run the evals again after eve
 | Is the data fresh? | Time of the last good load, shown on the web page |
 | Do users like the answers? | Thumbs up or down on each answer |
 
-Alerts: too many errors, a failed data load, or AWS spending above my budget.
+**Alerts that are built:** an email when the online app writes an error, and an email when AWS use passes $10 in a month. An alert for a failed data load is not built yet.
+
+**How the error alert works:** our code writes the word `APP_ERROR` when something breaks, for example when no AI model answers or the web page cannot reach the API. CloudWatch counts these lines, and also Python crashes. One in 5 minutes is enough to send the email. Refused questions, wrong passwords and the question limit do not count, because there the app is working correctly.
 
 ## AWS deployment
 
-The API, web page, secrets, audit log and cost alert are built (Step 10). GitHub Actions tests every upload and deploys the main version (Step 11, part 1). The error alarm comes next. S3 and the pipeline schedule in the picture are not built yet.
+The API, web page, secrets, audit log and cost alert are built (Step 10). GitHub Actions tests every upload and deploys the main version. An error alarm sends an email. Both are part of Step 11. S3 and the pipeline schedule in the picture are not built yet.
 
 ```mermaid
 flowchart TD
@@ -516,6 +518,12 @@ It prints the web address at the end. To take the app offline and stop the hourl
 ```
 
 It asks you to type `delete`, and at the end it shows that nothing with an hourly cost is left.
+
+**Error alarm.** Run this once, then open the link in the email that AWS sends:
+
+```bash
+ALERT_EMAIL=you@example.com ./deploy/create_alarm.sh
+```
 
 **Automatic deploys.** Run this once, signed in to both `aws` and `gh`:
 

@@ -34,7 +34,7 @@ def save_log(entry: dict, log_file: Path = LOG_FILE) -> None:
     try:
         save_online(get_table(table_name), line)
     except Exception as error:  # The user still gets the answer, and the entry is not lost.
-        print(f"AUDIT LOG NOT SAVED IN TABLE ({error}): {line}", file=sys.stderr, flush=True)
+        print(f"APP_ERROR audit log not saved in table ({error}): {line}", file=sys.stderr, flush=True)
 
 
 def save_online(table, line: str) -> None:

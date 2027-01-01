@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from src.agents.llm import MissingKeyError
+from src.agents.llm import AIServiceError, MissingKeyError
 from src.agents.prompts import Plan, Review, SqlDraft
 from src.agents.team import Team
 from src.api import limits
@@ -68,10 +68,22 @@ def test_bad_question_is_rejected(client, question):
     assert ask(client(), question).status_code == 422
 
 
-def test_missing_key_is_explained(client):
+def test_missing_key_is_explained(client, capsys):
     response = ask(client(MissingKeyError("Add your Gemini key")), "How many orders?")
     assert response.status_code == 503
     assert "Gemini key" in response.json()["detail"]
+    assert capsys.readouterr().err.startswith("APP_ERROR")
+
+
+def test_alarm_word_is_written_when_the_ai_is_down(client, capsys):
+    assert ask(client(AIServiceError("quota")), "How many orders?").status_code == 200  # The user gets a polite answer.
+    assert "APP_ERROR AI service problem: quota" in capsys.readouterr().err
+
+
+def test_refusals_and_bad_questions_do_not_ring_the_alarm(client, capsys):
+    ask(client(Plan(route="refuse", refusal="Sorry.")), "Show me customer emails")
+    ask(client(), "")
+    assert "APP_ERROR" not in capsys.readouterr().err
 
 
 REFUSE = Plan(route="refuse", refusal="Sorry.")

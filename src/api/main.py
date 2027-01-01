@@ -1,5 +1,6 @@
 """The backend. It gives the team of agents a web address."""
 
+import sys
 from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Any
@@ -85,4 +86,5 @@ def ask(body: Question, team: Annotated[Team, Depends(get_team)]) -> Reply:
     try:
         return make_reply(team.answer(body.question, chat_id=str(body.chat_id)))
     except MissingKeyError as error:
+        print(f"APP_ERROR {error}", file=sys.stderr, flush=True)
         raise HTTPException(status_code=503, detail=str(error)) from error
