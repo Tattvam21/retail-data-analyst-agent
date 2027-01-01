@@ -5,7 +5,7 @@ An AI assistant that answers business questions about a retail company in plain 
 A manager types: "What were net sales in Q1 of FY26, by region?"
 The assistant finds the company's rules, writes a safe SQL query, checks the answer, and shows the result with the SQL behind it.
 
-> **Status: Phases 1 to 3 are done (Steps 1 to 9).** The boxes in the [build plan](#build-plan) show what is done.
+> **Status: Steps 1 to 10 are done.** The app has run on AWS and is put online only for demos, to save money. The boxes in the [build plan](#build-plan) show what is done.
 > This is a practice project. The company, customers and all numbers are invented.
 
 ## Contents
@@ -245,6 +245,8 @@ Alerts: too many errors, a failed data load, or AWS spending above my budget.
 
 ## AWS deployment
 
+The API, web page, secrets, audit log and cost alert are built (Step 10). GitHub Actions, alarms, S3 and the pipeline come in Steps 11 to 13.
+
 ```mermaid
 flowchart TD
     GH[GitHub Actions] -->|tests pass, push image| ECR[Amazon ECR]
@@ -295,7 +297,14 @@ flowchart TD
 - **Chat memory starts on one running copy.** It is lost on restart. Running many copies needs a shared memory store.
 - **A public link can be misused.** The demo needs an access key and a limit on questions per minute, or strangers could use up my AI quota.
 
-**Cost:** ECS Express Mode has no extra fee, but its containers and load balancer cost money while they exist, even if nobody uses them. New AWS customers can get [up to $200 in credits](https://aws.amazon.com/free/). Check the current terms, and delete everything when it is not needed.
+**Cost:** about $0.07 an hour in Mumbai, or $1.70 a day, for two small ARM containers, one load balancer and five public addresses. This is worked out from the AWS price list on 1 January 2027, not from a bill. It costs the same when nobody uses the app, so I delete it after each demo. What stays (images, secrets and the log table) is about $1.25 a month. New AWS customers can get [up to $200 in credits](https://aws.amazon.com/free/).
+
+**What I learned from the first launches**
+
+- **An address can be asked for too early.** My script looked up the new web address before it existed, and the home router remembered "no such address". The script now asks a public address service instead.
+- **The load balancer hangs up after 60 seconds.** Slow AI answers can take longer, so the limit is now 180 seconds, the same as the web page.
+- **Strangers arrive within minutes.** Automatic scanners tried many addresses as soon as the API was public. This is why the key and the question limit came first.
+- **The image scan found problems in the basic Linux parts** (2 critical and 7 high in each image). There was no fix to install on 1 January 2027. Check again before each launch.
 
 ## Tools
 
@@ -359,7 +368,7 @@ deploy/       Dockerfiles, AWS steps and delete checklist
 
 ### Phase 4: Online on AWS
 
-- [ ] **Step 10: AWS deployment.** Done when the web page works from a phone, secrets are in Secrets Manager, and a budget alert is on.
+- [x] **Step 10: AWS deployment.** Done when the web page works from a phone, secrets are in Secrets Manager, and a budget alert is on.
 - [ ] **Step 11: Automatic deploys and monitoring.** Done when a failing test stops a deploy, and a test error triggers an alert.
 
 ### Phase 5: Data engineering, machine learning and demo
@@ -435,6 +444,30 @@ uv run python -m evals.search_eval
 ```
 
 The first takes about 10 minutes, because it waits between questions to stay inside the free limit. The last one uses no AI calls.
+
+### On AWS
+
+Needs Docker, the [AWS command-line tool](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and `aws login`. Run these once:
+
+```bash
+ALERT_EMAIL=you@example.com ./deploy/create_storage.sh
+./deploy/push_images.sh
+./deploy/save_secrets.sh
+```
+
+They create the cost alert, log table and image storage, upload the images, and store the secrets without showing them. Then put the app online. This takes about 10 to 20 minutes, and **the hourly cost starts here**:
+
+```bash
+./deploy/launch.sh
+```
+
+It prints the web address at the end. To take the app offline and stop the hourly cost:
+
+```bash
+./deploy/delete_app.sh
+```
+
+It asks you to type `delete`, and at the end it shows that nothing with an hourly cost is left.
 
 ## Skills this project shows
 

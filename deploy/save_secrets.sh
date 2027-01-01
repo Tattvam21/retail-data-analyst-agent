@@ -18,10 +18,17 @@ save() {  # The value comes through a pipe, so it never appears in a command or 
 GEMINI_KEY=$(sed -n 's/^GOOGLE_API_KEY=//p' .env | tail -1 | tr -d "\"' \r")
 [ -n "$GEMINI_KEY" ] || { echo "No GOOGLE_API_KEY found in .env" >&2; exit 1; }
 
-read -rsp "Choose a password for the web page (12 characters or more): " PASSWORD; echo
-[ ${#PASSWORD} -ge 12 ] || { echo "Too short. Nothing was saved." >&2; exit 1; }
-read -rsp "Type it again: " AGAIN; echo
-[ "$PASSWORD" = "$AGAIN" ] || { echo "The two are different. Nothing was saved." >&2; exit 1; }
+echo "Choose a password for the web page, 12 characters or more. Nothing shows while you type."
+while true; do
+  read -rsp "Password: " PASSWORD; echo
+  if [ ${#PASSWORD} -lt 12 ]; then
+    echo "That was ${#PASSWORD} characters. It needs 12 or more, please try again."
+    continue
+  fi
+  read -rsp "Type it again: " AGAIN; echo
+  [ "$PASSWORD" = "$AGAIN" ] && break
+  echo "The two are different, please try again."
+done
 
 printf %s "$GEMINI_KEY" | save retail-agent/gemini-key
 printf %s "$PASSWORD" | save retail-agent/page-password

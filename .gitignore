@@ -5,3 +5,4 @@ __pycache__/
 .DS_Store
 data/raw/
 data/audit_log.jsonl
+.claude/scheduled_tasks.lock
