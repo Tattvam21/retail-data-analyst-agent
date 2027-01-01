@@ -11,8 +11,11 @@ from pydantic import BaseModel, Field
 
 from src.agents.llm import MissingKeyError
 from src.agents.team import State, Team
+from src.api.limits import KEY_REQUIRED, check_access_key, check_question_limit
 
-app = FastAPI(title="Retail Data Analyst Agent")
+# The documentation pages are only for the laptop, not for the public address.
+pages = {"docs_url": None, "redoc_url": None, "openapi_url": None} if KEY_REQUIRED else {}
+app = FastAPI(title="Retail Data Analyst Agent", **pages)
 
 
 class Question(BaseModel):
@@ -76,7 +79,8 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/ask")
+# The key is checked first, so strangers cannot use up the question limit.
+@app.post("/ask", dependencies=[Depends(check_access_key), Depends(check_question_limit)])
 def ask(body: Question, team: Annotated[Team, Depends(get_team)]) -> Reply:
     try:
         return make_reply(team.answer(body.question, chat_id=str(body.chat_id)))

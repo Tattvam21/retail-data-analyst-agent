@@ -2,7 +2,7 @@
 
 FROM python:3.12-slim AS base
 COPY --from=ghcr.io/astral-sh/uv:0.14 /uv /bin/uv
-ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
+ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 PYTHONUNBUFFERED=1 REQUIRE_ACCESS_KEY=1 PATH="/app/.venv/bin:$PATH"
 # Run as a normal user, not as the administrator, to limit damage if the app is attacked.
 RUN useradd --create-home app && mkdir -p /app /logs && chown app:app /app /logs
 USER app

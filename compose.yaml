@@ -3,12 +3,18 @@ services:
   api:
     build: {context: ., target: api}
     env_file: .env          # The key is given at the start. It is never inside the image.
+    environment: &locks
+      # On this laptop the locks are optional. Online, the images always require them.
+      REQUIRE_ACCESS_KEY: ${REQUIRE_ACCESS_KEY:-0}
+      API_ACCESS_KEY: ${API_ACCESS_KEY:-}
     ports: ["127.0.0.1:8001:8000"]  # Only this laptop can open it, at localhost:8001.
     volumes: ["logs:/logs"]  # Keeps the audit log when the container is replaced.
 
   ui:
     build: {context: ., target: ui}
     environment:
+      <<: *locks
+      PAGE_PASSWORD: ${PAGE_PASSWORD:-}
       API_URL: http://api:8000
     ports: ["127.0.0.1:8501:8501"]
     depends_on:

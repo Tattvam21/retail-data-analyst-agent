@@ -158,9 +158,16 @@ These are checked by code, not only written in the prompt.
 - Return at most 50 rows
 - Stop any query that runs longer than 10 seconds
 
+**Access**
+
+- **Page password:** visitors need it to open the page. Ten wrong tries in a minute close it for a while
+- **Access key:** the API only answers the web page, not strangers
+- **Question limit:** 3 a minute and 100 a day, for all users together, to protect the AI quota
+- **Locked by default:** the Docker images refuse to work without a key and a password. On a laptop, Docker Compose turns this off
+
 **Governance**
 
-- **Audit log:** save every question, query and result status, in `data/audit_log.jsonl`
+- **Audit log:** save every question, query and result status, in `data/audit_log.jsonl` on a laptop and in DynamoDB online
 - **Data dictionary:** one file says what each column means, and which columns are private
 - **Versions:** prompts, rules and models have a version, and the log records which one was used
 - **Secrets:** keys stay in `.env` on my laptop and in AWS Secrets Manager online. `.env` is never uploaded to GitHub
@@ -271,7 +278,7 @@ flowchart TD
 
 1. Secure the AWS account: turn on MFA and do not use the root user for daily work.
 2. **Set a budget alert before creating anything else.**
-3. Create the S3 bucket with public access blocked. Upload the database and model. The rules go inside the Docker image.
+3. Create the DynamoDB table for the audit log. The first version keeps the database and rules inside the Docker image. S3 is added with the data pipeline in Step 12.
 4. Put the API keys in Secrets Manager.
 5. Create IAM roles with the smallest access that works.
 6. Build the Docker images for the same processor type that ECS uses, then push them to ECR.
@@ -376,6 +383,7 @@ Open http://localhost:8501. The API is at http://localhost:8001/docs. Press Ctrl
 - The key is given to the app when it starts. It is never stored inside the image.
 - The images build their own database and run as a normal user, not as the administrator.
 - The audit log is kept in a Docker volume, so it stays when the containers are replaced.
+- To try the locks used online, set `REQUIRE_ACCESS_KEY=1`, `API_ACCESS_KEY` and `PAGE_PASSWORD` in `.env`.
 
 ### Without Docker
 

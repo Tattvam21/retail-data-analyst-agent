@@ -8,7 +8,16 @@ from fastapi.testclient import TestClient
 from src.agents.llm import MissingKeyError
 from src.agents.prompts import Plan, Review, SqlDraft
 from src.agents.team import Team
+from src.api import limits
+from src.api.limits import QuestionLimit
 from src.api.main import app, get_team
+
+
+@pytest.fixture(autouse=True)
+def fresh_limit(monkeypatch):
+    monkeypatch.setattr(limits, "question_limit", QuestionLimit(per_minute=100, per_day=100))
+    monkeypatch.setattr(limits, "ACCESS_KEY", "")
+    monkeypatch.setattr(limits, "KEY_REQUIRED", False)
 
 
 @pytest.fixture
@@ -30,8 +39,8 @@ def client(db_file, tmp_path):
     app.dependency_overrides.clear()
 
 
-def ask(client, question):
-    return client.post("/ask", json={"question": question, "chat_id": str(uuid4())})
+def ask(client, question, **headers):
+    return client.post("/ask", json={"question": question, "chat_id": str(uuid4())}, headers=headers)
 
 
 def test_health(client):
@@ -63,3 +72,48 @@ def test_missing_key_is_explained(client):
     response = ask(client(MissingKeyError("Add your Gemini key")), "How many orders?")
     assert response.status_code == 503
     assert "Gemini key" in response.json()["detail"]
+
+
+REFUSE = Plan(route="refuse", refusal="Sorry.")
+
+
+def test_access_key(client, monkeypatch):
+    monkeypatch.setattr(limits, "ACCESS_KEY", "right-key")
+    api = client(REFUSE)
+    assert ask(api, "Hi").status_code == 401
+    assert ask(api, "Hi", **{"X-API-Key": "wrong-key"}).status_code == 401
+    assert ask(api, "Hi", **{"X-API-Key": "right-key"}).status_code == 200
+    assert api.get("/health").status_code == 200  # AWS must be able to check the app.
+
+
+def test_api_stays_closed_when_the_key_was_forgotten(client, monkeypatch):
+    monkeypatch.setattr(limits, "KEY_REQUIRED", True)
+    assert ask(client(), "Hi").status_code == 503
+
+
+def test_question_limit(client, monkeypatch):
+    monkeypatch.setattr(limits, "question_limit", QuestionLimit(per_minute=2, per_day=100))
+    api = client(REFUSE, REFUSE)
+    assert [ask(api, "Hi").status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_wrong_keys_do_not_use_up_the_limit(client, monkeypatch):
+    monkeypatch.setattr(limits, "ACCESS_KEY", "right-key")
+    monkeypatch.setattr(limits, "question_limit", QuestionLimit(per_minute=1, per_day=100))
+    api = client(REFUSE)
+    for _ in range(5):
+        ask(api, "Hi", **{"X-API-Key": "wrong-key"})
+    assert ask(api, "Hi", **{"X-API-Key": "right-key"}).status_code == 200
+
+
+def test_limit_opens_again_later(monkeypatch):
+    limit = QuestionLimit(per_minute=1, per_day=2)
+    now = [1_000_000.0]
+    monkeypatch.setattr(limits.time, "time", lambda: now[0])
+    assert limit.use_one() == "" and "minute" in limit.use_one()
+    now[0] += 61
+    assert limit.use_one() == ""
+    now[0] += 61
+    assert "today" in limit.use_one()
+    now[0] += 86_400
+    assert limit.use_one() == ""

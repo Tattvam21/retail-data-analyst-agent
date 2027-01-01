@@ -2,12 +2,20 @@
 
 import httpx
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 REPLY = {"answer": "There are 60 orders.", "warning": "Please check.", "understood_as": "How many orders?",
          "columns": ["net_sales", "net_sales"], "rows": [[60.5, 60]], "more_rows": False,
          "sql_tries": [{"sql": "SELECT count(*) AS orders FROM sales", "error": None}],
          "rules": [{"title": "Gross sales", "text": "# Gross sales\n\nAll orders."}]}
+
+
+@pytest.fixture(autouse=True)
+def clean_start(monkeypatch):
+    for name in ("PAGE_PASSWORD", "REQUIRE_ACCESS_KEY", "API_ACCESS_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    st.cache_resource.clear()
 
 
 @pytest.fixture
@@ -40,3 +48,37 @@ def test_new_chat_clears_the_page(page, monkeypatch):
     page.sidebar.button[0].click().run()
     assert len(page.chat_message) == 0
     assert page.session_state.chat_id != old_chat
+
+
+@pytest.fixture
+def locked_page(monkeypatch):
+    monkeypatch.setenv("PAGE_PASSWORD", "open-sesame")
+    return AppTest.from_file("../ui/app.py", default_timeout=20).run()
+
+
+def type_password(page, password):
+    page.text_input[0].set_value(password)
+    return page.button[0].click().run()
+
+
+def test_page_needs_the_password(locked_page):
+    assert len(locked_page.chat_input) == 0
+    type_password(locked_page, "wrong")
+    assert locked_page.error[0].value == "Wrong password."
+    assert len(locked_page.chat_input) == 0
+    type_password(locked_page, "open-sesame")
+    assert len(locked_page.chat_input) == 1
+
+
+def test_page_stops_password_guessing(locked_page):
+    for _ in range(10):
+        type_password(locked_page, "wrong")
+    type_password(locked_page, "open-sesame")  # Even the right one must wait now.
+    assert "Too many wrong passwords" in locked_page.error[0].value
+
+
+def test_page_stays_closed_when_the_password_was_forgotten(monkeypatch):
+    monkeypatch.setenv("REQUIRE_ACCESS_KEY", "1")
+    page = AppTest.from_file("../ui/app.py", default_timeout=20).run()
+    assert "stays closed" in page.error[0].value
+    assert len(page.chat_input) == 0
