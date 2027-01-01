@@ -1,5 +1,7 @@
 # Retail Data Analyst Agent
 
+[![Tests](https://github.com/Tattvam21/retail-data-analyst-agent/actions/workflows/check.yml/badge.svg)](https://github.com/Tattvam21/retail-data-analyst-agent/actions/workflows/check.yml)
+
 An AI assistant that answers business questions about a retail company in plain English.
 
 A manager types: "What were net sales in Q1 of FY26, by region?"
@@ -27,7 +29,6 @@ The assistant finds the company's rules, writes a safe SQL query, checks the ans
 15. [Skills this project shows](#skills-this-project-shows)
 16. [Results](#results)
 17. [Limits and scaling up](#limits-and-scaling-up)
-18. [Working notes](#working-notes)
 
 ## The problem
 
@@ -596,15 +597,3 @@ This project uses about 12,000 orders. It does **not** prove experience with ver
 | Chat memory in one copy | A shared memory store |
 
 **Not in this version:** user accounts, private company data, very large data, sales forecasting.
-
-## Working notes
-
-*For building with Claude Code. Move this section to `CLAUDE.md` before sharing the project.*
-
-I am a beginner and I want to understand everything.
-
-1. Work on one step of the build plan at a time. Do not go ahead.
-2. Before using a tool or idea, tell me why it is used, in simple English.
-3. Claude writes the code and runs it.
-4. After each change, tell me what changed and what it does.
-5. Start the next step only when I say "next".

@@ -1,0 +1,29 @@
+# The robot's list. It runs for every upload, and later a deploy will wait for it.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read # The robot may read the code, and nothing else.
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The long codes name one exact version of each helper, so nobody can swap it for another.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the exact packages
+        run: uv sync --locked
+      - name: Build the practice data and the database
+        run: |
+          uv run python data/generate_data.py
+          uv run python -m src.database.build_database
+      - name: Run all tests
+        run: uv run pytest -q
