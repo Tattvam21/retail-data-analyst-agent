@@ -97,6 +97,13 @@ def test_analyst_is_told_the_real_columns(db_file):
             assert f"- {table}: {', '.join(columns)}\n" in prompts.ANALYST
 
 
+def test_real_names_reach_the_analyst(ask_team):
+    """Without this, the AI looked for a category called Smartphone and found nothing."""
+    _, ai, _ = ask_team("How many orders?", Plan(route="data"), GOOD_SQL, "60 orders.", PASSED)
+    assert "products.product_name: Earbuds" in ai.messages[1]
+    assert "Asha" not in ai.messages[1]  # Customer names must never be listed.
+
+
 def test_fiscal_calendar_always_reaches_the_analyst(ask_team):
     """The search alone misses this rule here, and the AI then guessed April to March."""
     _, ai, log = ask_team("Which city had the highest net sales in FY26?",

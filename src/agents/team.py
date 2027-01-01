@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 
 from src.agents import prompts
 from src.agents.audit_log import LOG_FILE, save_log
+from src.agents.data_values import describe_values
 from src.agents.fiscal_dates import describe_dates
 from src.agents.llm import AIServiceError, MissingKeyError, ask_ai
 from src.agents.number_check import unknown_numbers
@@ -147,7 +148,8 @@ class Team:
         """Everything known so far. The Analyst, Writer and Reviewer all read this."""
         rules = "\n\n".join(rule.text for rule in state["rules"])
         text = (f"# Question\n{state['full_question']}\n\n# Company rules\n{rules}\n\n"
-                f"# Dates in the data\n{describe_dates(self.db_file)}")
+                f"# Dates in the data\n{describe_dates(self.db_file)}\n\n"
+                f"# Names in the data\n{describe_values(self.db_file)}")
         result = state.get("result")
         if result:
             table = {"columns": result.columns, "rows": result.rows, "more_rows": result.more_rows}

@@ -54,6 +54,7 @@ ANALYST = f"""You are a data analyst. Write one DuckDB SELECT query that answers
 
 {TABLES}
 - Follow the company rules you are given. They are more important than what you already know.
+- Filter only on names from the list "Names in the data", in the column shown there.
 - Use clear column names. Add only the columns the question needs.
 - For a percentage or an average, also add the two numbers it is made from.
 - Sort the rows so that the most important one comes first.
@@ -65,6 +66,7 @@ REVIEWER = """You check an answer before a manager sees it. Compare it with the 
 
 Say ok is false only for a real mistake:
 - The SQL uses dates that do not match the question and the company's fiscal dates.
+- The SQL filters on a name that is not in that column, so it finds no data.
 - The SQL does not follow the company rules, or does not answer the question that was asked.
 - The answer does not match the query result or the company rules.
 - The answer claims something that the facts do not show.

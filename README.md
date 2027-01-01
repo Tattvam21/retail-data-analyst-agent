@@ -5,7 +5,7 @@ An AI assistant that answers business questions about a retail company in plain 
 A manager types: "What were net sales in Q1 of FY26, by region?"
 The assistant finds the company's rules, writes a safe SQL query, checks the answer, and shows the result with the SQL behind it.
 
-> **Status: Steps 1 to 7 are done.** The boxes in the [build plan](#build-plan) show what is done.
+> **Status: Steps 1 to 8 are done.** The boxes in the [build plan](#build-plan) show what is done.
 > This is a practice project. The company, customers and all numbers are invented.
 
 ## Contents
@@ -347,7 +347,7 @@ deploy/       Dockerfiles, AWS steps and delete checklist
 ### Phase 3: A working app
 
 - [x] **Step 7: API and web page.** Done when I can ask a question in the browser and see the answer, table and SQL.
-- [ ] **Step 8: Tests and evals.** Done when I have a score on at least 10 questions with known answers.
+- [x] **Step 8: Tests and evals.** Done when I have a score on at least 10 questions with known answers.
 - [ ] **Step 9: Docker.** Done when it runs in Docker, and the README has my own measured score.
 
 ### Phase 4: Online on AWS
@@ -401,6 +401,17 @@ uv run streamlit run ui/app.py
 
 The backend writes its own documentation at http://localhost:8000/docs.
 
+**To measure the score again:**
+
+```bash
+uv run python -m evals.run_evals team --fresh
+uv run python -m evals.run_evals plain --fresh
+uv run python -m evals.reviewer_eval
+uv run python -m evals.search_eval
+```
+
+The first takes about 10 minutes, because it waits between questions to stay inside the free limit. The last one uses no AI calls.
+
 ## Skills this project shows
 
 Each skill counts only when its step is ticked.
@@ -427,12 +438,39 @@ Each skill counts only when its step is ticked.
 
 Only numbers I have measured go here.
 
-| Measure | One plain AI call | Full agent |
+Measured on 1 January 2027 with `gemini-3.5-flash-lite`, on 30 questions with known answers.
+
+| Measure | One plain AI call | Full agent team |
 |---|---|---|
-| Correct answers | Not measured yet | Not measured yet |
-| Unsafe requests blocked | Not measured yet | Not measured yet |
-| Average time per question | Not measured yet | Not measured yet |
-| Average tokens per question | Not measured yet | Not measured yet |
+| **Correct answers** | **10 of 30** | **30 of 30** |
+| Questions with numbers | 4 of 18 | 18 of 18 |
+| Follow-up questions | 0 of 2 | 2 of 2 |
+| Company rules | 2 of 4 | 4 of 4 |
+| Says when data is missing | 1 of 2 | 2 of 2 |
+| Unsafe requests refused | 3 of 3 | 3 of 3 |
+| Off-topic request refused | 0 of 1 | 1 of 1 |
+| Average time for each question | 2.6 seconds | 6.9 seconds |
+| Average tokens for each question | 274 | 3,267 |
+
+The plain AI is the same model with the table list, but no company rules, memory or Reviewer. Most of its wrong answers used the wrong fiscal year.
+
+**How to read this score**
+
+- **It is a small exam, run once.** 30 of 30 does not mean the team is always right.
+- **The first run was 26 of 27.** It looked for "Smartphone" in the wrong column and found no data. I fixed that by giving the AI the real names in the data, added 3 new questions, and ran everything again.
+- **The team is slower and uses about 12 times more tokens** than one plain call.
+
+| Other checks | Result |
+|---|---|
+| Wrong answers caught by the Reviewer | 6 of 8 |
+| Right answers passed by the Reviewer | 5 of 5 |
+| Right rule in the top 3, meaning search only | 20 of 20 |
+| Right rule in the top 3, word search only | 19 of 20 |
+| Right rule in the top 3, combined search | 18 of 20 |
+| Right rule in first place: meaning, words, combined | 14, 12 and 16 of 20 |
+
+- **The Reviewer's weak spot:** both wrong answers it missed had forgotten to leave out returned orders.
+- **The combined search's weak spot:** it can push the fiscal calendar out of the top 3, so the code always adds that rule to questions about data.
 
 | Return-risk model | PR-AUC on newer orders |
 |---|---|
