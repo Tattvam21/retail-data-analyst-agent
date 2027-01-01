@@ -5,7 +5,7 @@ An AI assistant that answers business questions about a retail company in plain 
 A manager types: "What were net sales in Q1 of FY26, by region?"
 The assistant finds the company's rules, writes a safe SQL query, checks the answer, and shows the result with the SQL behind it.
 
-> **Status: Steps 1 to 10 are done.** The app has run on AWS and is put online only for demos, to save money. The boxes in the [build plan](#build-plan) show what is done.
+> **Status: Steps 1 to 10 and Step 12 are done.** The app has run on AWS and is put online only for demos, to save money. The boxes in the [build plan](#build-plan) show what is done.
 > This is a practice project. The company, customers and all numbers are invented.
 
 ## Contents
@@ -107,7 +107,7 @@ Invented data from 1 October 2025 to 31 December 2026, with about 12,000 orders.
 
 **Where it comes from:** a Python script in this project makes it. The script uses a fixed random seed, so it makes the same data every time and the correct answers are known.
 
-**Real data, in Phase 5:** the public [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) dataset (CC BY 4.0) has about 1 million real rows from a UK online shop. It has no physical stores or regions, so it will be a second dataset and will not replace the invented one.
+**Real data:** the public [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) dataset (CC BY 4.0) has about 1 million real rows from a UK online shop. It has no physical stores or regions, so it is a second dataset in its own file, `data/real_retail.duckdb`. The agent answers only from the invented data. [What happened when I loaded it](#the-real-dataset).
 
 | Table | What one row is | Columns |
 |---|---|---|
@@ -199,7 +199,7 @@ flowchart LR
 - Running the same load twice must not add the same orders twice.
 - The pipeline builds a new database file, then the app switches to it. The app never reads a half-written file.
 
-**What happens to each order** (built and tested for the invented data; S3 and the real dataset come next)
+**What happens to each order** (the invented data; storing the files in S3 is not built yet)
 
 | The row | What the pipeline does |
 |---|---|
@@ -209,6 +209,25 @@ flowchart LR
 | A known order number with other details | Quarantine: someone must check it |
 | A broken or impossible value | Quarantine, with the reason |
 | A file where over 20% of 100 or more rows are bad | Refuses the whole file |
+
+### The real dataset
+
+Online Retail II goes through the same steps, but it needs its own rules. Our normal rules would refuse the whole file, because 23% of the rows have no customer number. Here one order also has many rows, one for each product.
+
+| | Rows |
+|---|---|
+| In the Excel file | 1,067,371 |
+| Skipped: 1 to 9 December 2010 is in both sheets | 22,523 |
+| Skipped: the same row again in one sheet | 11,812 |
+| Quarantine: stock corrections, price zero, test products, bad debt | 6,035 |
+| **Loaded** | **1,027,001** |
+
+- **Why the overlap matters:** simply joining the two sheets gives £754,977 for those nine days. The correct figure is £376,267.
+- **Checked a second way:** the row counts, the total (£19,002,570.71 after cancellations) and all 25 months match a separate pandas calculation.
+- **A choice I made:** some of the 11,812 repeated rows could be real, if an item was scanned twice. The data cannot show this, so I skip them and count them.
+- **Kept but marked:** cancellations, and charges that are not products, such as postage.
+
+Source: Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D. Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). I cleaned the data with the rules above.
 
 ## Return-risk model
 
@@ -384,7 +403,7 @@ deploy/       Dockerfiles, AWS steps and delete checklist
 
 ### Phase 5: Data engineering, machine learning and demo
 
-- [ ] **Step 12: Data pipeline.** Done when running a load twice adds no repeated orders, bad rows go to quarantine, and the real public dataset loads through the same checks.
+- [x] **Step 12: Data pipeline.** Done when running a load twice adds no repeated orders, bad rows go to quarantine, and the real public dataset loads through the same checks.
 - [ ] **Step 13: Return-risk model.** Done when the PyTorch model is compared with the baseline on newer orders, and the better one is served by the API.
 - [ ] **Step 14: Show the work.** Done when two non-technical people have tried it, one change came from their feedback, and there is a 3-minute demo video.
 
@@ -453,6 +472,14 @@ uv run python -m src.pipeline.load_sales
 ```
 
 The bad rows are in `data/quarantine`, each with its reason. Add `--every 60` to keep looking for new files. To go back to the original data, build the database again.
+
+**To load the real dataset** (45 MB, about 10 seconds to load):
+
+```bash
+mkdir -p data/real
+curl -L -o data/real/online_retail_ii.zip https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip
+uv run python -m src.pipeline.load_real_data
+```
 
 **To measure the score again:**
 
