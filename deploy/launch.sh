@@ -3,13 +3,9 @@
 # Needs create_storage.sh, push_images.sh and save_secrets.sh first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export AWS_PAGER=""
-
-NAME=retail-agent
-VERSION=${1:-$(git log -1 --format=%h -- . ':!deploy' ':!README.md')}  # The last commit that changed the app.
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-REGION=$(aws configure get region)
-IMAGES=$ACCOUNT.dkr.ecr.$REGION.amazonaws.com
+source deploy/common.sh
+VERSION=${1:-$VERSION}  # Give an older version to go back to it.
+IMAGES=$STORE
 for part in api ui; do  # Stop early if the version was never uploaded.
   aws ecr describe-images --repository-name $NAME-$part --image-ids imageTag="$VERSION" >/dev/null
 done

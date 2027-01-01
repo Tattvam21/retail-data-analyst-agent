@@ -276,7 +276,7 @@ Alerts: too many errors, a failed data load, or AWS spending above my budget.
 
 ## AWS deployment
 
-The API, web page, secrets, audit log and cost alert are built (Step 10). GitHub Actions, alarms, S3 and the pipeline come in Steps 11 to 13.
+The API, web page, secrets, audit log and cost alert are built (Step 10). GitHub Actions tests every upload and deploys the main version (Step 11, part 1). The error alarm comes next. S3 and the pipeline schedule in the picture are not built yet.
 
 ```mermaid
 flowchart TD
@@ -516,6 +516,14 @@ It prints the web address at the end. To take the app offline and stop the hourl
 ```
 
 It asks you to type `delete`, and at the end it shows that nothing with an hourly cost is left.
+
+**Automatic deploys.** Run this once, signed in to both `aws` and `gh`:
+
+```bash
+./deploy/create_github_role.sh owner/project
+```
+
+After that, every upload to `main` runs [these steps](.github/workflows/check.yml): all tests, then build and upload the images, then update the app if it is online. A failing test stops everything after it. An offline app stays offline, so an upload never starts the hourly cost. GitHub stores no AWS key. It gets a pass that expires, works only for the `main` branch of this one project, and cannot read the secrets or the audit log.
 
 ## Skills this project shows
 

@@ -1,4 +1,4 @@
-# The robot's list. It runs for every upload, and later a deploy will wait for it.
+# The robot's list: test every upload, and deploy the main version only when all tests pass.
 name: Check
 
 on:
@@ -27,3 +27,28 @@ jobs:
           uv run python -m src.database.build_database
       - name: Run all tests
         run: uv run pytest -q
+
+  deploy:
+    needs: tests # A failing test stops here.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm # The same processor type as our boxes on AWS.
+    timeout-minutes: 40
+    concurrency: deploy # Two deploys never run at the same time.
+    permissions:
+      contents: read
+      id-token: write # Lets the robot show its badge to AWS.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # The version comes from the history.
+      - name: Get an AWS pass that expires
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Build and upload the images
+        run: ./deploy/push_images.sh
+      - name: Update the app, if it is online
+        run: ./deploy/update_app.sh

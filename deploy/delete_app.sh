@@ -48,6 +48,8 @@ if [ $ALL = yes ]; then
   for secret in gemini-key page-password access-key; do
     aws secretsmanager delete-secret --secret-id $NAME/$secret --force-delete-without-recovery >/dev/null || true
   done
+  aws iam delete-role-policy --role-name $NAME-github --policy-name allowed || true  # GitHub loses its access.
+  aws iam delete-role --role-name $NAME-github || true
 fi
 
 echo "What is left that costs money by the hour (all should be 0):"
