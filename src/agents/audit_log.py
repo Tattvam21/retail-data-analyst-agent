@@ -1,10 +1,12 @@
 """Save one line for each question, so every answer can be checked later."""
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-LOG_FILE = Path(__file__).parents[2] / "data" / "audit_log.jsonl"
+DEFAULT_FILE = Path(__file__).parents[2] / "data" / "audit_log.jsonl"
+LOG_FILE = Path(os.getenv("AUDIT_LOG_FILE", DEFAULT_FILE))  # Docker uses its own folder.
 
 
 def save_log(entry: dict, log_file: Path = LOG_FILE) -> None:

@@ -1,0 +1,18 @@
+# Start both parts with: docker compose up --build
+services:
+  api:
+    build: {context: ., target: api}
+    env_file: .env          # The key is given at the start. It is never inside the image.
+    ports: ["127.0.0.1:8001:8000"]  # Only this laptop can open it, at localhost:8001.
+    volumes: ["logs:/logs"]  # Keeps the audit log when the container is replaced.
+
+  ui:
+    build: {context: ., target: ui}
+    environment:
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on:
+      api: {condition: service_healthy}
+
+volumes:
+  logs:

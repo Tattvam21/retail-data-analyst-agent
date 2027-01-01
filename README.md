@@ -5,7 +5,7 @@ An AI assistant that answers business questions about a retail company in plain 
 A manager types: "What were net sales in Q1 of FY26, by region?"
 The assistant finds the company's rules, writes a safe SQL query, checks the answer, and shows the result with the SQL behind it.
 
-> **Status: Steps 1 to 8 are done.** The boxes in the [build plan](#build-plan) show what is done.
+> **Status: Phases 1 to 3 are done (Steps 1 to 9).** The boxes in the [build plan](#build-plan) show what is done.
 > This is a practice project. The company, customers and all numbers are invented.
 
 ## Contents
@@ -348,7 +348,7 @@ deploy/       Dockerfiles, AWS steps and delete checklist
 
 - [x] **Step 7: API and web page.** Done when I can ask a question in the browser and see the answer, table and SQL.
 - [x] **Step 8: Tests and evals.** Done when I have a score on at least 10 questions with known answers.
-- [ ] **Step 9: Docker.** Done when it runs in Docker, and the README has my own measured score.
+- [x] **Step 9: Docker.** Done when it runs in Docker, and the README has my own measured score.
 
 ### Phase 4: Online on AWS
 
@@ -362,6 +362,22 @@ deploy/       Dockerfiles, AWS steps and delete checklist
 - [ ] **Step 14: Show the work.** Done when two non-technical people have tried it, one change came from their feedback, and there is a 3-minute demo video.
 
 ## Run it
+
+### With Docker
+
+Needs Docker and a [Gemini API key](https://aistudio.google.com/apikey). Copy `.env.example` to `.env`, add the key, then run:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8501. The API is at http://localhost:8001/docs. Press Ctrl + C to stop.
+
+- The key is given to the app when it starts. It is never stored inside the image.
+- The images build their own database and run as a normal user, not as the administrator.
+- The audit log is kept in a Docker volume, so it stays when the containers are replaced.
+
+### Without Docker
 
 Needs [uv](https://docs.astral.sh/uv/).
 

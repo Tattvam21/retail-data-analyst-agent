@@ -1,0 +1,10 @@
+# Ignore everything, then allow only what the images need. This keeps .env out.
+*
+!pyproject.toml
+!uv.lock
+!.streamlit/
+!data/generate_data.py
+!rules/
+!src/
+!ui/
+**/__pycache__
