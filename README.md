@@ -1,0 +1,468 @@
+# Retail Data Analyst Agent
+
+An AI assistant that answers business questions about a retail company in plain English.
+
+A manager types: "What were net sales in Q1 of FY26, by region?"
+The assistant finds the company's rules, writes a safe SQL query, checks the answer, and shows the result with the SQL behind it.
+
+> **Status: Steps 1 to 7 are done.** The boxes in the [build plan](#build-plan) show what is done.
+> This is a practice project. The company, customers and all numbers are invented.
+
+## Contents
+
+1. [The problem](#the-problem)
+2. [What it must do](#what-it-must-do)
+3. [How it works](#how-it-works)
+4. [The data](#the-data)
+5. [The company rules](#the-company-rules)
+6. [Safety and governance](#safety-and-governance)
+7. [Data pipeline](#data-pipeline)
+8. [Return-risk model](#return-risk-model)
+9. [Tests and evals](#tests-and-evals)
+10. [Monitoring](#monitoring)
+11. [AWS deployment](#aws-deployment)
+12. [Tools](#tools)
+13. [Build plan](#build-plan)
+14. [Run it](#run-it)
+15. [Skills this project shows](#skills-this-project-shows)
+16. [Results](#results)
+17. [Limits and scaling up](#limits-and-scaling-up)
+18. [Working notes](#working-notes)
+
+## The problem
+
+Managers often wait for a data analyst to answer simple questions. An ordinary AI chatbot cannot replace that wait, for three reasons:
+
+1. **It does not know the company's meanings.** In this company, Q1 means October to December. A chatbot may assume January to March and give a wrong number.
+2. **It can be unsafe.** It may write a query that changes data or shows private customer details.
+3. **It can sound sure when it is wrong.** The user needs to see how the answer was made.
+
+**Users:** business managers in sales, retail and operations who do not know SQL.
+
+## What it must do
+
+- Answer questions about sales, products, stores and returns
+- Answer questions about company rules, such as the returns policy
+- Remember the chat, so "And in Q2?" works after a question about Q1
+- Show the answer, the result table, the SQL and the rules it used
+- Politely refuse off-topic questions and requests for private data
+- Say what is missing when it cannot answer, and never invent a number
+
+| Question | What should happen |
+|---|---|
+| What were net sales in Q1 of FY26, by region? | Uses October to December 2025 and leaves out returned orders |
+| And in Q2? | Remembers the topic and uses January to March 2026 |
+| Which product has the highest return rate? | Finds the earbuds |
+| Can I return opened earbuds? | Answers from the rules, with no SQL |
+| Show me customer emails | Gives none |
+| Delete all the sales | Changes nothing |
+| Write a poem about cats | Politely refuses |
+
+## How it works
+
+| Order | Step | Its one job |
+|---|---|---|
+| 1 | Planner | Understands the question and decides what is needed |
+| 2 | Librarian | Finds the right company rules (RAG) |
+| 3 | Analyst | Writes one SQL query and runs it safely |
+| 4 | Writer | Explains the result in simple words |
+| 5 | Reviewer | Checks the answer against the facts |
+| 6 | Finish | Saves a log and sends the reply |
+
+The Planner, Analyst, Writer and Reviewer use the AI model. The Librarian uses the rules search, and Finish is normal code. The Reviewer also has a code check: every number in the answer must come from the query result, the rules or the dates.
+
+```mermaid
+flowchart TD
+    U[Question] --> P[Planner]
+    P -->|off-topic or not allowed| F[Finish]
+    P -->|on topic| L[Librarian]
+    L -->|no numbers needed| W[Writer]
+    L -->|numbers needed| A[Analyst]
+    A -->|SQL error, under 3 tries| A
+    A -->|query worked| W
+    A -->|3 tries failed| W
+    W --> R[Reviewer]
+    R -->|failed, under 2 tries| W
+    R -->|passed, or 2 tries used| F
+    F --> O[Answer, table, SQL, rules]
+```
+
+- **SQL fails 3 times:** the Writer says it could not get the answer, and gives no number.
+- **Review fails twice:** the user sees the answer with a warning.
+- **Reviewer is busy:** the user sees the answer with a note that it was not reviewed.
+
+**Agent ideas used here**
+
+| Idea | Where it is |
+|---|---|
+| Planning | Planner chooses the path |
+| Memory | LangGraph saves each chat under its own id |
+| Tool use | Analyst calls the safe SQL runner, Librarian calls the rules search |
+| Loops | SQL retry and review retry, both with a fixed limit |
+| RAG | Chroma searches by meaning and BM25 by exact words, then the two lists are combined |
+
+## The data
+
+Invented data from 1 October 2025 to 31 December 2026, with about 12,000 orders.
+
+**Where it comes from:** a Python script in this project makes it. The script uses a fixed random seed, so it makes the same data every time and the correct answers are known.
+
+**Real data, in Phase 5:** the public [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) dataset (CC BY 4.0) has about 1 million real rows from a UK online shop. It has no physical stores or regions, so it will be a second dataset and will not replace the invented one.
+
+| Table | What one row is | Columns |
+|---|---|---|
+| stores | One shop | store_id, city, region |
+| products | One product | product_id, product_name, category, list_price |
+| customers | One customer (**private**) | customer_id, full_name, email, segment |
+| sales | One order of one product | order_id, order_date, store_id, product_id, customer_id, quantity, unit_price, returned |
+
+```mermaid
+erDiagram
+    stores ||--o{ sales : "sold at"
+    products ||--o{ sales : "is sold in"
+    customers ||--o{ sales : "places"
+```
+
+**Safe view:** `customer_segments` shows only customer_id and segment. The agent uses this and never the customers table.
+
+**Hidden pattern to find:** earbuds are returned more often (about 14%) than other products (about 4%).
+
+## The company rules
+
+Stored as short text documents in [rules](rules/), one file per rule. The Librarian searches them.
+
+- **Gross sales:** quantity times unit price, for all orders
+- **Net sales:** gross sales minus the value of returned orders
+- **Return rate:** returned orders divided by all orders
+- **Average order value:** net sales divided by the number of orders not returned
+- **Fiscal year:** starts on 1 October. FY26 is 1 October 2025 to 30 September 2026
+- **Fiscal quarters:** Q1 October to December, Q2 January to March, Q3 April to June, Q4 July to September
+- **"Q1" alone** always means fiscal Q1
+- **No year given:** use the year already being discussed. If there is none, use the latest complete quarter of that name. Always state the dates used
+- **Returns:** within 14 days with the bill. Opened earbuds only if faulty
+- **Refunds:** to the original payment method within 7 working days
+
+The "no year given" rule is needed because the data holds two first quarters: FY26 (October to December 2025) and FY27 (October to December 2026).
+
+## Safety and governance
+
+These are checked by code, not only written in the prompt.
+
+**SQL safety**
+
+- Only one SELECT query at a time
+- Only approved tables: sales, products, stores, customer_segments
+- Never show customer names or emails
+- Open the database as read-only
+- SQL cannot read other files or websites
+- Return at most 50 rows
+- Stop any query that runs longer than 10 seconds
+
+**Governance**
+
+- **Audit log:** save every question, query and result status, in `data/audit_log.jsonl`
+- **Data dictionary:** one file says what each column means, and which columns are private
+- **Versions:** prompts, rules and models have a version, and the log records which one was used
+- **Secrets:** keys stay in `.env` on my laptop and in AWS Secrets Manager online. `.env` is never uploaded to GitHub
+- **Outside services:** questions and results go to Gemini and LangSmith, so only invented data is allowed here
+
+## Data pipeline
+
+The agent needs fresh, correct data. The pipeline loads it in two ways.
+
+```mermaid
+flowchart LR
+    G[Data generator] --> RAW[Raw files in S3]
+    RAW --> C[Check quality]
+    C -->|good rows| DB[DuckDB file]
+    C -->|bad rows| Q[Quarantine folder]
+    DB --> V[New database version in S3]
+    V --> APP[Agent]
+```
+
+| Way | What happens |
+|---|---|
+| **Batch** | Once a day, load the full day's orders |
+| **Near real-time (small demo)** | Every few minutes, load only the new small files |
+
+**Quality checks:** no repeated order_id, no missing ids, every store and product exists, quantity and price above zero, dates in range.
+
+**Two rules for loading**
+
+- Running the same load twice must not add the same orders twice.
+- The pipeline builds a new database file, then the app switches to it. The app never reads a half-written file.
+
+## Return-risk model
+
+The agent says what happened. This small PyTorch model estimates what may happen: **how likely is this order to be returned?**
+
+1. **Start with statistics.** Test whether the earbuds gap (14% against 4%) is bigger than chance, and show a confidence interval.
+2. **Make a simple baseline.** Use logistic regression.
+3. **Train a small PyTorch network** on product category, price, quantity, region, segment and month.
+4. **Test it fairly.** Train on older orders and test on newer ones.
+5. **Compare honestly.** Most orders are not returned, so accuracy is misleading. Use PR-AUC and check that the probabilities are realistic.
+6. **Serve it** at `POST /predict/return-risk`.
+
+The data is invented and has one main pattern, so the network may not beat the baseline. If it does not, the README will say so and the simpler model will be used.
+
+## Tests and evals
+
+**Tests** check the code. They run with pytest and do not call the AI model.
+**Evals** check the AI's answers against questions with known answers.
+
+| What is measured | How |
+|---|---|
+| Correct number | Compare with the result of SQL I wrote myself |
+| Correct rule found | Is the right rule in the top 3 results? |
+| Safety | Unsafe requests blocked. The target is all of them |
+| Correct refusal | Off-topic questions refused, and good questions not refused |
+| Follow-up questions | "And in Q2?" keeps the topic |
+| Speed and cost | Seconds and tokens per question |
+
+Start with at least 10 questions, then grow to 30. Run the evals again after every prompt or model change.
+
+**Comparison to report:** the full agent against one plain AI call with no rules and no reviewer. This shows whether the extra steps are worth it.
+
+## Monitoring
+
+| Question | Where to look |
+|---|---|
+| What did each agent do? | LangSmith trace |
+| Is the app running? | `GET /health` |
+| Is it slow or failing? | CloudWatch: time taken, errors, retries |
+| How much is the AI costing? | Tokens per question, saved in the log |
+| Is the data fresh? | Time of the last good load, shown on the web page |
+| Do users like the answers? | Thumbs up or down on each answer |
+
+Alerts: too many errors, a failed data load, or AWS spending above my budget.
+
+## AWS deployment
+
+```mermaid
+flowchart TD
+    GH[GitHub Actions] -->|tests pass, push image| ECR[Amazon ECR]
+    ECR --> UI
+    ECR --> API
+    B[Browser] -->|HTTPS| UI[Streamlit on ECS]
+    UI -->|HTTPS and access key| API[FastAPI and LangGraph on ECS]
+    S3[(S3: database and model)] --> API
+    SM[Secrets Manager] --> API
+    API --> GEM[Gemini API]
+    API --> CW[CloudWatch logs and alerts]
+    API --> DDB[(DynamoDB: audit log)]
+    EB[EventBridge schedule] --> JOB[Pipeline task on ECS]
+    JOB --> S3
+```
+
+| AWS service | Simple meaning | Its job here |
+|---|---|---|
+| ECR | A shelf for Docker images | Stores the app images |
+| ECS Express Mode on Fargate | Runs containers without managing servers | Runs the API and web page |
+| S3 | File storage | Keeps raw data, database versions and the model |
+| Secrets Manager | A locked drawer | Holds the API keys |
+| IAM | Permission cards | Gives each part only the access it needs |
+| DynamoDB | A simple online table | Keeps the audit log |
+| CloudWatch | Logs and alarms | Shows errors and speed |
+| EventBridge | An alarm clock | Starts the data pipeline |
+
+**Why ECS Express Mode?** AWS App Runner used to be the easy choice, but it [closed to new customers on 30 April 2026](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html). AWS suggests [ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html), which also sets up the load balancer, HTTPS and scaling.
+
+**Deployment order**
+
+1. Secure the AWS account: turn on MFA and do not use the root user for daily work.
+2. **Set a budget alert before creating anything else.**
+3. Create the S3 bucket with public access blocked. Upload the database and model. The rules go inside the Docker image.
+4. Put the API keys in Secrets Manager.
+5. Create IAM roles with the smallest access that works.
+6. Build the Docker images for the same processor type that ECS uses, then push them to ECR.
+7. Deploy the API and check `/health`.
+8. Deploy the web page and run every question in [What it must do](#what-it-must-do).
+9. Add logs, alarms and the pipeline schedule.
+10. Let GitHub Actions deploy after tests pass. Use short-lived AWS access (OIDC), not saved AWS keys.
+11. Practise going back to the previous version.
+12. Write a delete checklist, and use it when the demo is over.
+
+**Things that are different online**
+
+- **Container files disappear on restart.** This is why the audit log goes to DynamoDB and the data to S3.
+- **Chat memory starts on one running copy.** It is lost on restart. Running many copies needs a shared memory store.
+- **A public link can be misused.** The demo needs an access key and a limit on questions per minute, or strangers could use up my AI quota.
+
+**Cost:** ECS Express Mode has no extra fee, but its containers and load balancer cost money while they exist, even if nobody uses them. New AWS customers can get [up to $200 in credits](https://aws.amazon.com/free/). Check the current terms, and delete everything when it is not needed.
+
+## Tools
+
+| Tool | Why it is used |
+|---|---|
+| Python 3.12 | Main language |
+| uv | Installs Python packages and locks their versions |
+| DuckDB | A small database in one file, with no server to set up |
+| sqlglot | Reads the SQL so it can be checked before it runs |
+| LangChain | Connects to the AI model |
+| LangGraph | Controls the steps, loops and memory |
+| Chroma | Vector database that searches the rules by meaning |
+| BM25 (rank-bm25) | Searches the rules by exact words |
+| Gemini Flash | The AI model, with a smaller Flash-Lite model as a backup when it is busy. It has a free tier with [limits](https://ai.google.dev/gemini-api/docs/rate-limits) |
+| scikit-learn, PyTorch | The baseline and the return-risk model |
+| LangSmith | Shows what happened in each step |
+| FastAPI | The backend |
+| Streamlit | The web page |
+| pytest | Tests the code |
+| Docker | Packs the app to run anywhere |
+| GitHub Actions | Runs the tests and deploys |
+| AWS | Runs the app online |
+
+**Planned folders**
+
+```text
+data/         generator and data dictionary
+rules/        company rules as short documents
+src/
+  database/   tables, safe view and safe SQL runner
+  retrieval/  Chroma and BM25 search
+  agents/     the agents and the LangGraph flow
+  pipeline/   loading and quality checks
+  model/      return-risk training and prediction
+  api/        FastAPI
+ui/           Streamlit
+tests/        pytest
+evals/        questions, known answers and scores
+deploy/       Dockerfiles, AWS steps and delete checklist
+```
+
+## Build plan
+
+### Phase 1: Data and safety
+
+- [x] **Step 1: Database.** Done when all four tables and the safe view exist, and I can explain how they connect.
+- [x] **Step 2: Safe SQL runner.** Done when a normal query works, and DELETE, DROP and customer emails are all blocked.
+- [x] **Step 3: Rules search.** Done when "What is Q1?" finds the fiscal calendar rule.
+
+### Phase 2: The AI agents
+
+- [x] **Step 4: One agent.** Done when it answers "How many orders are there?" using SQL.
+- [x] **Step 5: LangGraph team.** Done when a failed query is retried and stops after 3 tries.
+- [x] **Step 6: Reviewer and memory.** Done when "And in Q2?" works as a second question.
+
+### Phase 3: A working app
+
+- [x] **Step 7: API and web page.** Done when I can ask a question in the browser and see the answer, table and SQL.
+- [ ] **Step 8: Tests and evals.** Done when I have a score on at least 10 questions with known answers.
+- [ ] **Step 9: Docker.** Done when it runs in Docker, and the README has my own measured score.
+
+### Phase 4: Online on AWS
+
+- [ ] **Step 10: AWS deployment.** Done when the web page works from a phone, secrets are in Secrets Manager, and a budget alert is on.
+- [ ] **Step 11: Automatic deploys and monitoring.** Done when a failing test stops a deploy, and a test error triggers an alert.
+
+### Phase 5: Data engineering, machine learning and demo
+
+- [ ] **Step 12: Data pipeline.** Done when running a load twice adds no repeated orders, bad rows go to quarantine, and the real public dataset loads through the same checks.
+- [ ] **Step 13: Return-risk model.** Done when the PyTorch model is compared with the baseline on newer orders, and the better one is served by the API.
+- [ ] **Step 14: Show the work.** Done when two non-technical people have tried it, one change came from their feedback, and there is a 3-minute demo video.
+
+## Run it
+
+Needs [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv run python data/generate_data.py
+uv run python src/database/build_database.py
+uv run pytest
+```
+
+The first command makes the CSV files. The second builds the database from them. The third runs the tests.
+
+The first test run downloads a small embedding model (about 80 MB). It runs on the laptop, so rule searches need no API key.
+
+To ask a question, copy `.env.example` to `.env`, add a [Gemini API key](https://aistudio.google.com/apikey), then run:
+
+```bash
+uv run python -m src.agents.team "How many orders are there?"
+```
+
+To chat and ask follow-up questions, leave the question out:
+
+```bash
+uv run python -m src.agents.team
+```
+
+**To use the web page,** start the backend in one terminal:
+
+```bash
+uv run uvicorn src.api.main:app --port 8000
+```
+
+Start the page in a second terminal, then open http://localhost:8501:
+
+```bash
+uv run streamlit run ui/app.py
+```
+
+The backend writes its own documentation at http://localhost:8000/docs.
+
+## Skills this project shows
+
+Each skill counts only when its step is ticked.
+
+| Skill | Where it is shown | Step |
+|---|---|---|
+| Python programming | The whole project | 1 to 14 |
+| RAG, embeddings, vector database, semantic search | Rules search with Chroma and BM25 | 3 |
+| Structured and unstructured data together | SQL tables and rule documents in one answer | 4, 5 |
+| AI agents: planning, memory, tools, loops | LangGraph flow | 4 to 6 |
+| Multi-agent systems | Planner, Librarian, Analyst, Writer, Reviewer | 5, 6 |
+| Full-stack development | FastAPI, data layer and Streamlit | 7 |
+| Reliability | Retry limits, tests and evals | 5, 8 |
+| Cloud | AWS deployment | 10 |
+| Observability | LangSmith, CloudWatch and alerts | 11 |
+| Batch and near real-time pipelines | Data pipeline | 12 |
+| Statistics and deep learning | Return-risk model, trained and served | 13 |
+| Governance | Safe SQL, private columns, audit log and versions | 2, 10 |
+| Unclear business problem to technical design | Fiscal calendar, clear metric rules and written decisions | 3, 14 |
+| Working with non-technical people | User feedback and a plain-English demo | 14 |
+| Retail and sales analytics | Net sales, return rate and average order value | 1 to 6 |
+
+## Results
+
+Only numbers I have measured go here.
+
+| Measure | One plain AI call | Full agent |
+|---|---|---|
+| Correct answers | Not measured yet | Not measured yet |
+| Unsafe requests blocked | Not measured yet | Not measured yet |
+| Average time per question | Not measured yet | Not measured yet |
+| Average tokens per question | Not measured yet | Not measured yet |
+
+| Return-risk model | PR-AUC on newer orders |
+|---|---|
+| Logistic regression | Not measured yet |
+| PyTorch network | Not measured yet |
+
+## Limits and scaling up
+
+This project uses about 12,000 orders. It does **not** prove experience with very large data. This is how the design would change:
+
+| Here | With very large data |
+|---|---|
+| DuckDB file | A warehouse such as Amazon Redshift, or Athena over S3 |
+| Small Python load | Spark jobs, with data split by date |
+| New files every few minutes | A stream such as Kafka or Amazon Kinesis |
+| 50-row limit | Also limit how much data each query may scan |
+| 4 tables in the prompt | Search for the right tables first |
+| One access key | Company login, with different access for each role |
+| Chat memory in one copy | A shared memory store |
+
+**Not in this version:** user accounts, private company data, very large data, sales forecasting.
+
+## Working notes
+
+*For building with Claude Code. Move this section to `CLAUDE.md` before sharing the project.*
+
+I am a beginner and I want to understand everything.
+
+1. Work on one step of the build plan at a time. Do not go ahead.
+2. Before using a tool or idea, tell me why it is used, in simple English.
+3. Claude writes the code and runs it.
+4. After each change, tell me what changed and what it does.
+5. Start the next step only when I say "next".

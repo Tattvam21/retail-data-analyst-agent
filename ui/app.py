@@ -1,0 +1,105 @@
+"""The web page. It sends questions to the API and shows the replies."""
+
+import os
+from uuid import uuid4
+
+import httpx
+import pandas as pd
+import streamlit as st
+
+API_URL = os.getenv("API_URL", "http://localhost:8000")
+EXAMPLES = [
+    "What were net sales in Q1 of FY26, by region?",
+    "Which product has the highest return rate?",
+    "Can I return opened earbuds?",
+]
+
+
+def ask_api(question: str) -> dict:
+    """Return the reply, or a dict with an error message that is safe to show."""
+    body = {"question": question, "chat_id": st.session_state.chat_id}
+    try:
+        response = httpx.post(f"{API_URL}/ask", json=body, timeout=180)
+    except httpx.ConnectError:
+        return {"error": "The backend is not running. Start the API, then ask again."}
+    except httpx.HTTPError:
+        return {"error": "The backend took too long to answer. Please ask again."}
+    if response.status_code == 422:
+        return {"error": "Please ask a question of up to 500 characters."}
+    if response.status_code == 503:
+        return {"error": response.json()["detail"]}
+    if response.is_error:
+        return {"error": "Something went wrong in the backend. Please ask again."}
+    return response.json()
+
+
+def show_table(columns: list[str], rows: list[list]) -> None:
+    names = []
+    for column in columns:
+        name = column.replace("_", " ").capitalize()
+        # Streamlit needs every column name to be different.
+        names.append(f"{name} ({len(names) + 1})" if name in names else name)
+    table = pd.DataFrame(rows, columns=names)
+    # Commas for money and rates only, so that a year is not shown as 2,026.
+    with_commas = st.column_config.NumberColumn(format="localized")
+    settings = {name: with_commas for name in table.select_dtypes("float").columns}
+    st.dataframe(table, hide_index=True, column_config=settings)
+
+
+def show_reply(question: str, reply: dict) -> None:
+    if "error" in reply:
+        st.error(reply["error"])
+        return
+    if reply["understood_as"] != question:
+        st.caption(f"Understood as: {reply['understood_as']}")
+    st.markdown(reply["answer"])
+    if reply["warning"]:
+        st.warning(reply["warning"])
+    if reply["rows"]:
+        show_table(reply["columns"], reply["rows"])
+        if reply["more_rows"]:
+            st.caption("Only the first 50 rows are shown.")
+    if reply["sql_tries"]:
+        with st.expander("SQL used"):
+            for sql_try in reply["sql_tries"]:
+                if sql_try["error"]:
+                    st.caption(f"This try failed: {sql_try['error']}")
+                st.code(sql_try["sql"], language="sql")
+    if reply["rules"]:
+        with st.expander("Company rules found"):
+            for rule in reply["rules"]:
+                st.markdown(rule["text"].replace("# ", "#### ", 1))
+
+
+def start_new_chat() -> None:
+    st.session_state.chat_id = str(uuid4())
+    st.session_state.messages = []  # Pairs of (question, reply).
+
+
+st.set_page_config(page_title="Retail Data Analyst", page_icon=":material/storefront:")
+if "chat_id" not in st.session_state:
+    start_new_chat()
+
+st.title("Retail Data Analyst")
+st.write("Ask about sales, products, stores, returns or company rules.")
+st.caption("Practice project. The company and all numbers are invented.")
+
+with st.sidebar:
+    st.button("New chat", on_click=start_new_chat, width="stretch")
+    st.subheader("Try asking")
+    clicked = [example for example in EXAMPLES if st.button(example, width="stretch")]
+
+for old_question, old_reply in st.session_state.messages:
+    st.chat_message("user").write(old_question)
+    with st.chat_message("assistant"):
+        show_reply(old_question, old_reply)
+
+typed = st.chat_input("Ask a question", max_chars=500)
+question = typed or (clicked[0] if clicked else None)
+if question:
+    st.chat_message("user").write(question)
+    with st.chat_message("assistant"):
+        with st.spinner("The team is working on it. This can take up to a minute."):
+            reply = ask_api(question)
+        show_reply(question, reply)
+    st.session_state.messages.append((question, reply))

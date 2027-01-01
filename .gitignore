@@ -1,0 +1,7 @@
+.env
+.venv/
+__pycache__/
+*.duckdb
+.DS_Store
+data/raw/
+data/audit_log.jsonl
