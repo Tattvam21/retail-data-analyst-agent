@@ -10,7 +10,7 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 DB_FILE = Path(__file__).parents[2] / "data" / "retail.duckdb"
-APPROVED_TABLES = {"sales", "products", "stores", "customer_segments"}
+APPROVED_TABLES = {"customers", "sales", "products", "stores", "customer_segments"}
 MAX_ROWS = 50
 MAX_SECONDS = 10
 
