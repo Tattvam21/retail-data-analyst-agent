@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import duckdb
+from src.pipeline.load_sales import LoadError, load_file, new_version
 
 DATA_FOLDER = Path(__file__).parents[2] / "data"
 DB_FILE = DATA_FOLDER / "retail.duckdb"
@@ -43,21 +43,25 @@ CREATE VIEW customer_segments AS
 SELECT customer_id, segment FROM customers
 """
 
-# Sales must be last, because it points to the other three tables.
-TABLES = ["stores", "products", "customers", "sales"]
+
+def build(db_file: Path = DB_FILE, raw_folder: Path = DATA_FOLDER / "raw") -> None:
+    with new_version(db_file, start_empty=True) as con:
+        con.execute(CREATE_TABLES)
+        for table in ["stores", "products", "customers"]:
+            con.execute(f"INSERT INTO {table} SELECT * FROM read_csv(?, header = true)",
+                        [str(raw_folder / f"{table}.csv")])
+            rows = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            print(f"{table}: {rows} rows")
+        # Sales come last, because each sale points to the other three tables.
+        report = load_file(con, raw_folder / "sales.csv")
+        print(report)
+        if report.problem:
+            raise LoadError(f"The old database stays: {report}")
+        con.execute(CREATE_SAFE_VIEW)
 
 
 def main():
-    DB_FILE.unlink(missing_ok=True)
-    with duckdb.connect(str(DB_FILE)) as con:
-        con.execute(CREATE_TABLES)
-        for table in TABLES:
-            csv_file = DATA_FOLDER / "raw" / f"{table}.csv"
-            con.execute(f"INSERT INTO {table} SELECT * FROM read_csv(?, header = true)",
-                        [str(csv_file)])
-            rows = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            print(f"{table}: {rows} rows")
-        con.execute(CREATE_SAFE_VIEW)
+    build()
     print("Database ready: data/retail.duckdb")
 
 

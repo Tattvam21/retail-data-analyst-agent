@@ -4,5 +4,10 @@ __pycache__/
 *.duckdb
 .DS_Store
 data/raw/
+data/incoming/
+data/quarantine/
+data/real/
+data/*.lock
+data/*.new
 data/audit_log.jsonl
 .claude/scheduled_tasks.lock

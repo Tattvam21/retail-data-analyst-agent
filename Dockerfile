@@ -18,7 +18,7 @@ RUN python -c "from chromadb.utils.embedding_functions import DefaultEmbeddingFu
 COPY --chown=app:app data/generate_data.py data/
 COPY --chown=app:app rules rules
 COPY --chown=app:app src src
-RUN python data/generate_data.py && python src/database/build_database.py && rm -r data/raw
+RUN python data/generate_data.py && python -m src.database.build_database && rm -r data/raw
 ENV AUDIT_LOG_FILE=/logs/audit_log.jsonl
 EXPOSE 8000
 HEALTHCHECK --interval=10s --start-period=30s \

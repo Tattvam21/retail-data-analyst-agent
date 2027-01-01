@@ -199,6 +199,17 @@ flowchart LR
 - Running the same load twice must not add the same orders twice.
 - The pipeline builds a new database file, then the app switches to it. The app never reads a half-written file.
 
+**What happens to each order** (built and tested for the invented data; S3 and the real dataset come next)
+
+| The row | What the pipeline does |
+|---|---|
+| A new, correct order | Adds it |
+| An order we already have | Skips it |
+| An order we already have, now returned | Marks it as returned |
+| A known order number with other details | Quarantine: someone must check it |
+| A broken or impossible value | Quarantine, with the reason |
+| A file where over 20% of 100 or more rows are bad | Refuses the whole file |
+
 ## Return-risk model
 
 The agent says what happened. This small PyTorch model estimates what may happen: **how likely is this order to be returned?**
@@ -400,7 +411,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv run python data/generate_data.py
-uv run python src/database/build_database.py
+uv run python -m src.database.build_database
 uv run pytest
 ```
 
@@ -433,6 +444,15 @@ uv run streamlit run ui/app.py
 ```
 
 The backend writes its own documentation at http://localhost:8000/docs.
+
+**To try the data pipeline** with practice deliveries that contain mistakes on purpose:
+
+```bash
+uv run python data/make_deliveries.py
+uv run python -m src.pipeline.load_sales
+```
+
+The bad rows are in `data/quarantine`, each with its reason. Add `--every 60` to keep looking for new files. To go back to the original data, build the database again.
 
 **To measure the score again:**
 
