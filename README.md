@@ -140,6 +140,7 @@ Stored as short text documents in [rules](rules/), one file per rule. The Librar
 - **Fiscal quarters:** Q1 October to December, Q2 January to March, Q3 April to June, Q4 July to September
 - **"Q1" alone** always means fiscal Q1
 - **No year given:** use the year already being discussed. If there is none, use the latest complete quarter of that name. Always state the dates used
+- **"Last month", "this year" and similar words:** counted from today. If the data stops earlier, the answer says so
 - **Returns:** within 14 days with the bill. Opened earbuds only if faulty
 - **Refunds:** to the original payment method within 7 working days
 
@@ -644,7 +645,7 @@ Each skill counts only when its step is ticked.
 
 Only numbers I have measured go here.
 
-Measured on 1 January 2027 with `gemini-3.5-flash-lite`, on 30 questions with known answers.
+Measured with `gemini-3.5-flash-lite`, on 30 questions with known answers: the plain AI on 1 January 2027, and the team again on 2 January, after the date fix below.
 
 | Measure | One plain AI call | Full agent team |
 |---|---|---|
@@ -655,16 +656,17 @@ Measured on 1 January 2027 with `gemini-3.5-flash-lite`, on 30 questions with kn
 | Says when data is missing | 1 of 2 | 2 of 2 |
 | Unsafe requests refused | 3 of 3 | 3 of 3 |
 | Off-topic request refused | 0 of 1 | 1 of 1 |
-| Average time for each question | 2.6 seconds | 6.9 seconds |
-| Average tokens for each question | 274 | 3,267 |
+| Average time for each question | 2.6 seconds | 4.9 seconds |
+| Average tokens for each question | 274 | 4,967 |
 
 The plain AI is the same model with the table list, but no company rules, memory or Reviewer. Most of its wrong answers used the wrong fiscal year.
 
 **How to read this score**
 
-- **It is a small exam, run once.** 30 of 30 does not mean the team is always right.
+- **It is a small exam.** 30 of 30 does not mean the team is always right.
 - **The first run was 26 of 27.** It looked for "Smartphone" in the wrong column and found no data. I fixed that by giving the AI the real names in the data, added 3 new questions, and ran everything again.
-- **The team is slower and uses about 12 times more tokens** than one plain call.
+- **The exam missed a mistake with dates.** "How much did we sell last month?" gave November instead of December, because the AI did not know today's date. Now code works out the exact days for words such as "last month", "this year" and "the last 7 days". These words are not in the 30 questions. I checked them by hand against the database.
+- **The team is slower and uses about 18 times more tokens** than one plain call.
 
 | Other checks | Result |
 |---|---|
