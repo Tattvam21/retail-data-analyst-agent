@@ -26,7 +26,7 @@ jobs:
           uv run python data/generate_data.py
           uv run python -m src.database.build_database
       - name: Run all tests
-        run: uv run pytest -q
+        run: uv run pytest -q --durations=15
 
   deploy:
     needs: tests # A failing test stops here.

@@ -296,6 +296,21 @@ Run it with `uv run python -m src.model.network`.
 
 **The rule, written before the exam was opened:** the simple model is used, unless the network is clearly better on the orders from October to December 2026. It is faster, smaller and easier to explain. Both models learn from all orders before October, and the exam is opened once.
 
+**The result:** 2,953 orders, of which 161 were returned.
+
+| | PR-AUC | 95% range | Returns found in the riskiest 10% of orders |
+|---|---|---|---|
+| Same chance for everyone | 0.057 | 0.045 to 0.071 | 12% |
+| One rule: earbuds or not | 0.097 | 0.072 to 0.129 | 25% |
+| **Simple model** | **0.097** | 0.072 to 0.128 | 26% |
+| PyTorch network | 0.089 | 0.069 to 0.116 | 24% |
+
+**The simple model is used.** The network was not clearly better (difference −0.032 to +0.008).
+
+- **The chances are realistic.** For earbuds, the simple model said 15.2%, and 14.5% were returned. For the other products, it said 4.0%, and 4.3% were returned.
+- **It is useful, but limited.** Checking only the riskiest 10% of orders finds about a quarter of all returns, twice as many as checking at random. The other returns cannot be predicted from these facts.
+- **The one-line rule is just as good,** because the invented data has one pattern. With real shop data, a model could find patterns that nobody wrote down.
+
 ## Tests and evals
 
 **Tests** check the code. They run with pytest and do not call the AI model.
