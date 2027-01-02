@@ -7,7 +7,7 @@ An AI assistant that answers business questions about a retail company in plain 
 A manager types: "What were net sales in Q1 of FY26, by region?"
 The assistant finds the company's rules, writes a safe SQL query, checks the answer, and shows the result with the SQL behind it.
 
-> **Status: Steps 1 to 12 are done.** The app has run on AWS and is put online only for demos, to save money. The boxes in the [build plan](#build-plan) show what is done.
+> **Status: Steps 1 to 13 are done.** The app has run on AWS and is put online only for demos, to save money. The boxes in the [build plan](#build-plan) show what is done.
 > This is a practice project. The company, customers and all numbers are invented.
 
 ## Contents
@@ -311,6 +311,22 @@ Run it with `uv run python -m src.model.network`.
 - **It is useful, but limited.** Checking only the riskiest 10% of orders finds about a quarter of all returns, twice as many as checking at random. The other returns cannot be predicted from these facts.
 - **The one-line rule is just as good,** because the invented data has one pattern. With real shop data, a model could find patterns that nobody wrote down.
 
+### In the API
+
+`POST /predict/return-risk` answers with the chance that an order will be returned, next to the usual chance:
+
+```bash
+curl http://localhost:8000/predict/return-risk -H 'Content-Type: application/json' \
+  -d '{"product": "Wireless Earbuds", "region": "North", "segment": "Student", "unit_price": 2499, "quantity": 1}'
+```
+
+- **The model is a small list of points,** saved in [return_points.json](src/model/return_points.json). The API only adds them up, so the online image needs no scikit-learn or PyTorch. A test checks that the chances are the same as the model's.
+- **It does not guess about things it never learned.** An unknown product, or 50 pieces, gets a clear message and no chance.
+- **It needs the access key online,** but uses no AI calls, so it does not count toward the question limit.
+- **The saved model learned from all 12,000 orders,** also those of the final exam. The exam scores above belong to the version before that.
+
+After the data or the model changes, run `uv run python -m src.model.save_points`. A test fails if this is forgotten.
+
 ## Tests and evals
 
 **Tests** check the code. They run with pytest and do not call the AI model.
@@ -475,7 +491,7 @@ deploy/       Dockerfiles, AWS steps and delete checklist
 ### Phase 5: Data engineering, machine learning and demo
 
 - [x] **Step 12: Data pipeline.** Done when running a load twice adds no repeated orders, bad rows go to quarantine, and the real public dataset loads through the same checks.
-- [ ] **Step 13: Return-risk model.** Done when the PyTorch model is compared with the baseline on newer orders, and the better one is served by the API.
+- [x] **Step 13: Return-risk model.** Done when the PyTorch model is compared with the baseline on newer orders, and the better one is served by the API.
 - [ ] **Step 14: Show the work.** Done when two non-technical people have tried it, one change came from their feedback, and there is a 3-minute demo video.
 
 ## Run it
