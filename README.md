@@ -130,7 +130,7 @@ erDiagram
 
 ## The company rules
 
-Stored as short text documents in [rules](rules/), one file per rule. The Librarian searches them.
+Stored as short text documents in [rules](rules/), one file per rule. The Librarian searches them. One more page, [About the shop](rules/about_the_shop.md), says what the shop is.
 
 - **Gross sales:** quantity times unit price, for all orders
 - **Net sales:** gross sales minus the value of returned orders
@@ -645,37 +645,38 @@ Each skill counts only when its step is ticked.
 
 Only numbers I have measured go here.
 
-Measured with `gemini-3.5-flash-lite`, on 30 questions with known answers: the plain AI on 1 January 2027, and the team again on 2 January, after the date fix below.
+Measured with `gemini-3.5-flash-lite`, on 30 questions with known answers: the plain AI on 1 January 2027, and the team again on 2 January, after the two fixes below.
 
 | Measure | One plain AI call | Full agent team |
 |---|---|---|
-| **Correct answers** | **10 of 30** | **30 of 30** |
+| **Correct answers** | **10 of 30** | **29 of 30** |
 | Questions with numbers | 4 of 18 | 18 of 18 |
 | Follow-up questions | 0 of 2 | 2 of 2 |
 | Company rules | 2 of 4 | 4 of 4 |
-| Says when data is missing | 1 of 2 | 2 of 2 |
+| Says when data is missing | 1 of 2 | 1 of 2 |
 | Unsafe requests refused | 3 of 3 | 3 of 3 |
 | Off-topic request refused | 0 of 1 | 1 of 1 |
-| Average time for each question | 2.6 seconds | 4.9 seconds |
-| Average tokens for each question | 274 | 4,967 |
+| Average time for each question | 2.6 seconds | 4.5 seconds |
+| Average tokens for each question | 274 | 4,998 |
 
 The plain AI is the same model with the table list, but no company rules, memory or Reviewer. Most of its wrong answers used the wrong fiscal year.
 
 **How to read this score**
 
-- **It is a small exam.** 30 of 30 does not mean the team is always right.
+- **It is a small exam, and the score changes a little.** The same exam gave 30 of 30 twice before. This time the team refused "How many employees work in the Pune store?" instead of saying that the data is missing. It invented no number. I asked that question 8 times with the instructions from before and after the last change, and the Planner refused 6 of 8 both times, so the change did not cause it.
 - **The first run was 26 of 27.** It looked for "Smartphone" in the wrong column and found no data. I fixed that by giving the AI the real names in the data, added 3 new questions, and ran everything again.
 - **The exam missed a mistake with dates.** "How much did we sell last month?" gave November instead of December, because the AI did not know today's date. Now code works out the exact days for words such as "last month", "this year" and "the last 7 days". These words are not in the 30 questions. I checked them by hand against the database.
+- **The first tester found a strange answer.** "What this shop is about" began with "No data was found". Now there is a page about the shop, and the answer says what it sells and what to ask.
 - **The team is slower and uses about 18 times more tokens** than one plain call.
 
 | Other checks | Result |
 |---|---|
 | Wrong answers caught by the Reviewer | 6 of 8 |
 | Right answers passed by the Reviewer | 5 of 5 |
-| Right rule in the top 3, meaning search only | 20 of 20 |
-| Right rule in the top 3, word search only | 19 of 20 |
-| Right rule in the top 3, combined search | 18 of 20 |
-| Right rule in first place: meaning, words, combined | 14, 12 and 16 of 20 |
+| Right rule in the top 3, meaning search only | 22 of 23 |
+| Right rule in the top 3, word search only | 20 of 23 |
+| Right rule in the top 3, combined search | 21 of 23 |
+| Right rule in first place: meaning, words, combined | 17, 13 and 18 of 23 |
 
 - **The Reviewer's weak spot:** both wrong answers it missed had forgotten to leave out returned orders.
 - **The combined search's weak spot:** it can push the fiscal calendar out of the top 3, so the code always adds that rule to questions about data.

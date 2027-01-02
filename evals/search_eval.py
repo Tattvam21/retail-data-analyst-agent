@@ -26,13 +26,16 @@ CASES = [
     ("Sales before taking off anything that came back", "gross_sales"),
     ("What is our AOV in Pune?", "average_order_value"),
     ("Average spend per order", "average_order_value"),
+    ("What is this shop about?", "about_the_shop"),
+    ("What does this company do?", "about_the_shop"),
+    ("What can you help me with?", "about_the_shop"),
 ]
 
 
 def main():
     search = get_rules_search()
     ways = {"meaning only": search.by_meaning, "words only": search.by_words,
-            "combined": lambda question: [rule.name for rule in search.search(question, 7)]}
+            "combined": lambda question: [rule.name for rule in search.search(question, len(search.names))]}
     print(f"{'Search':<15}First place   Top 3   (out of {len(CASES)})")
     for name, way in ways.items():
         rankings = [(way(question), rule) for question, rule in CASES]

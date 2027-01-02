@@ -7,7 +7,7 @@ from src.retrieval.rules_search import load_rules, search_rules
 
 def test_every_rule_has_a_title_and_text():
     rules = load_rules()
-    assert len(rules) == 7
+    assert len(rules) == 8
     assert all(rule.title and len(rule.text.splitlines()) > 1 for rule in rules)
 
 
@@ -15,6 +15,8 @@ def test_every_rule_has_a_title_and_text():
     ("What is Q1?", "fiscal_calendar"),
     ("When does FY26 start?", "fiscal_calendar"),
     ("Can I return opened earbuds?", "returns_policy"),
+    ("What this shop is about", "about_the_shop"),
+    ("What does this company sell?", "about_the_shop"),
 ])
 def test_best_match(question, expected):
     assert search_rules(question)[0].name == expected

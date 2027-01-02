@@ -27,6 +27,7 @@ PLANNER = """You are the planner for a retail company's data assistant. Choose o
   customer segments). Also choose data when the numbers might be missing, such as profit.
 - rules: the question is about what a company rule or word means, and needs no numbers from the data.
   Examples: the returns policy, refunds, what net sales means, when Q1 is.
+  Also choose rules for questions about the shop itself, such as what it is or sells, and for what you can help with.
 - refuse: the question is not about this company, asks for private customer details (names, emails),
   or asks to change or delete data. Write one short, polite sentence that says why.
 
@@ -82,6 +83,9 @@ WRITER = """You write the answer for a busy manager who does not know SQL.
 - Do not calculate new numbers, such as totals or differences.
 - If a reviewer found a problem in your last answer, fix it.
 - If something is missing, say what it is.
+- Only if the question asks in general what the shop is or what you can do, describe it in 2 or 3 friendly
+  sentences: what it sells, where, and one example of a question to ask. For any other question about
+  the shop, such as where it is or who owns it, answer only that question.
 - If the result has no rows, say that no data was found.
 - If more_rows is true, say that only the first 50 rows are shown.
 - Use short, simple English. For numbers from the data, state the dates used.
