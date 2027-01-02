@@ -1,5 +1,8 @@
 """Test what happens when an AI model is busy, without calling a real one."""
 
+import socket
+
+import httpx2
 import pytest
 
 from src.agents import llm
@@ -44,3 +47,32 @@ def test_gives_up_after_3_rounds(pretend_service):
     with pytest.raises(AIServiceError):
         ask_ai("", "hi")
     assert len(calls) == 6
+
+
+@pytest.fixture
+def silent_server():
+    """A server that accepts a connection but never replies, like a phone that nobody picks up."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        yield f"http://127.0.0.1:{server.getsockname()[1]}"
+
+
+def test_backup_answers_when_main_is_too_slow(monkeypatch, pretend_service, silent_server):
+    """Uses Google's real library, so the test fails if its errors change."""
+    ask_one_model, real_model = llm.ask_one_model, llm.ChatGoogleGenerativeAI
+    monkeypatch.setattr(llm, "ChatGoogleGenerativeAI",
+                        lambda **options: real_model(**options | {"timeout": 1, "base_url": silent_server}))
+    pretend_service(lambda *_: True)
+    monkeypatch.setattr(llm, "ask_one_model",
+                        lambda name, *rest: "hello" if name == "backup" else ask_one_model(name, *rest))
+    assert ask_ai("", "hi") == ("hello", "backup")
+    assert "main" in llm.resting_until  # The slow model is skipped for a minute.
+
+
+def test_says_busy_when_the_internet_is_down(monkeypatch, pretend_service):
+    pretend_service(lambda *_: True)
+
+    def no_internet(*_):
+        raise httpx2.ConnectError("no connection")
+    monkeypatch.setattr(llm, "ask_one_model", no_internet)
+    with pytest.raises(AIServiceError):
+        ask_ai("", "hi")

@@ -4,6 +4,7 @@ import os
 import time
 from pathlib import Path
 
+import httpx2
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError, GoogleAPIError
@@ -44,8 +45,9 @@ def ask_ai(instructions: str, message: str, form=None):
         for name in model_names():
             try:
                 reply = ask_one_model(name, instructions, message, form)
-            except (GoogleAPIError, ChatGoogleGenerativeAIError, ValueError) as error:
-                problem = str(error)[:200]
+            # httpx2 is what Google's library uses for the internet. Its errors mean: too slow, or no connection.
+            except (GoogleAPIError, ChatGoogleGenerativeAIError, httpx2.HTTPError, ValueError) as error:
+                problem = f"{type(error).__name__}: {error}"[:200]
                 resting_until[name] = time.time() + REST_SECONDS
                 continue
             if reply:
