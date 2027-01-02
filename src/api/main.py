@@ -10,6 +10,7 @@ import sqlglot
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from src.agents.audit_log import save_log
 from src.agents.llm import MissingKeyError
 from src.agents.team import State, Team
 from src.api.limits import KEY_REQUIRED, check_access_key, check_question_limit
@@ -36,6 +37,7 @@ class SqlTry(BaseModel):
 
 
 class Reply(BaseModel):
+    answer_id: UUID
     answer: str
     warning: str
     understood_as: str
@@ -44,6 +46,11 @@ class Reply(BaseModel):
     more_rows: bool
     sql_tries: list[SqlTry]
     rules: list[RuleUsed]
+
+
+class Feedback(BaseModel):
+    answer_id: UUID
+    liked: bool | None  # None means that the user took the thumb back.
 
 
 class Order(BaseModel):
@@ -70,6 +77,7 @@ def make_reply(state: State) -> Reply:
     result = state["result"]
     rows = result.rows if result else []
     return Reply(
+        answer_id=state["answer_id"],
         answer=state["answer"],
         warning=state["warning"],
         understood_as=state["full_question"],
@@ -103,6 +111,12 @@ def ask(body: Question, team: Annotated[Team, Depends(get_team)]) -> Reply:
     except MissingKeyError as error:
         print(f"APP_ERROR {error}", file=sys.stderr, flush=True)
         raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+# Each click is a new line in the audit log. Old lines are never changed, and the newest thumb counts.
+@app.post("/feedback", status_code=204, dependencies=[Depends(check_access_key)])
+def give_feedback(feedback: Feedback, team: Annotated[Team, Depends(get_team)]) -> None:
+    save_log({"feedback_on": str(feedback.answer_id), "liked": feedback.liked}, team.log_file)
 
 
 # This uses no AI calls, so it needs the key but does not use up the question limit.

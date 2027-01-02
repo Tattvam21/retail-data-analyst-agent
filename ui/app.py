@@ -51,6 +51,19 @@ def ask_api(question: str) -> dict:
     return response.json()
 
 
+def send_feedback(answer_id: str) -> None:
+    """Called when a thumb is clicked. The thumb is 1 for up, 0 for down and None when it was taken back."""
+    thumb = st.session_state[f"thumb-{answer_id}"]
+    body = {"answer_id": answer_id, "liked": None if thumb is None else bool(thumb)}
+    try:
+        httpx.post(f"{API_URL}/feedback", json=body, headers={"X-API-Key": ACCESS_KEY}, timeout=10).raise_for_status()
+    except httpx.HTTPError as error:
+        report(f"feedback not saved: {type(error).__name__}")
+        st.toast("Sorry, your feedback could not be saved.")
+    else:
+        st.toast("Thank you for your feedback." if thumb is not None else "Your feedback was taken back.")
+
+
 @st.cache_resource
 def wrong_password_times() -> list[float]:
     """Shared by all visitors, so opening a new window does not give more guesses."""
@@ -119,6 +132,8 @@ def show_reply(question: str, reply: dict) -> None:
         with st.expander("Company rules found"):
             for rule in reply["rules"]:
                 st.markdown(rule["text"].replace("# ", "#### ", 1))
+    st.caption("Was this answer helpful?")
+    st.feedback("thumbs", key=f"thumb-{reply['answer_id']}", on_change=send_feedback, args=(reply["answer_id"],))
 
 
 def start_new_chat() -> None:

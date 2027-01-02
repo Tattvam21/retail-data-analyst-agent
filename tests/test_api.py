@@ -1,5 +1,6 @@
 """Test the API with a pretend AI."""
 
+import json
 from uuid import uuid4
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from src.agents.llm import AIServiceError, MissingKeyError
 from src.agents.prompts import Plan, Review, SqlDraft
+from src.agents.show_feedback import read_feedback
 from src.agents.team import Team
 from src.api import limits
 from src.api.limits import QuestionLimit
@@ -129,3 +131,28 @@ def test_limit_opens_again_later(monkeypatch):
     assert "today" in limit.use_one()
     now[0] += 86_400
     assert limit.use_one() == ""
+
+
+def test_thumbs_are_saved_next_to_the_answer(client, tmp_path):
+    api = client(Plan(route="refuse", refusal="Sorry."), Plan(route="refuse", refusal="No."))
+    first, second = ask(api, "One?").json(), ask(api, "Two?").json()
+    assert first["answer_id"] != second["answer_id"]
+    for answer, liked in [(first, True), (second, True), (first, False), (second, None)]:  # The user changes their mind.
+        response = api.post("/feedback", json={"answer_id": answer["answer_id"], "liked": liked})
+        assert response.status_code == 204
+    assert read_feedback(tmp_path / "log.jsonl") == [(False, "One?", "Sorry.")]
+    lines = [json.loads(line) for line in (tmp_path / "log.jsonl").read_text().splitlines()]
+    assert len(lines) == 6 and lines[0]["answer"] == "Sorry."  # Nothing old was changed.
+
+
+@pytest.mark.parametrize("body", [{"answer_id": "1; DROP TABLE", "liked": True}, {"answer_id": str(uuid4()), "liked": "x"},
+                                  {"answer_id": str(uuid4())}])
+def test_broken_feedback_is_rejected(client, body):
+    assert client().post("/feedback", json=body).status_code == 422
+
+
+def test_feedback_needs_the_key(client, monkeypatch):
+    monkeypatch.setattr(limits, "ACCESS_KEY", "right-key")
+    body = {"answer_id": str(uuid4()), "liked": True}
+    assert client().post("/feedback", json=body).status_code == 401
+    assert client().post("/feedback", json=body, headers={"X-API-Key": "right-key"}).status_code == 204

@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 from typing import TypedDict
+from uuid import uuid4
 
 import duckdb
 from langgraph.checkpoint.memory import InMemorySaver
@@ -39,6 +40,7 @@ class State(TypedDict, total=False):
     full_question: str         # The same question, but it makes sense alone.
     history: list[dict]        # Earlier questions and answers in this chat.
     started: float
+    answer_id: str             # Like a receipt number, so a thumb can name the answer it is about.
     route: str                 # data, rules or refuse
     rules: list[Rule]
     tries: list[dict]          # Each SQL try, with its error if it failed.
@@ -127,6 +129,7 @@ class Team:
     def finish(self, state: State) -> State:
         result = state.get("result")
         save_log({
+            "answer_id": state["answer_id"],
             "question": state["question"],
             "full_question": state.get("full_question"),
             "route": state.get("route"),
@@ -178,6 +181,7 @@ class Team:
     def answer(self, question: str, chat_id: str = "default") -> State:
         # Everything except the history starts empty for each new question.
         start = {"question": question, "full_question": question, "started": time.time(),
+                 "answer_id": str(uuid4()),
                  "route": "", "rules": [], "tries": [], "result": None, "missing": "",
                  "answer": "", "reviews": [], "warning": "", "models": []}
         chat = {"configurable": {"thread_id": chat_id}}

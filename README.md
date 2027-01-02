@@ -168,30 +168,30 @@ These are checked by code, not only written in the prompt.
 
 **Governance**
 
-- **Audit log:** save every question, query and result status, in `data/audit_log.jsonl` on a laptop and in DynamoDB online
-- **Data dictionary:** one file says what each column means, and which columns are private
-- **Versions:** prompts, rules and models have a version, and the log records which one was used
+- **Audit log:** save every question, query, result status and AI model used, in `data/audit_log.jsonl` on a laptop and in DynamoDB online
+- **Feedback:** a thumb up or down is a new line in the audit log. Old lines are never changed
 - **Secrets:** keys stay in `.env` on my laptop and in AWS Secrets Manager online. `.env` is never uploaded to GitHub
-- **Outside services:** questions and results go to Gemini and LangSmith, so only invented data is allowed here
+- **Outside services:** questions and results go to Gemini, so only invented data is allowed here
 
 ## Data pipeline
 
-The agent needs fresh, correct data. The pipeline loads it in two ways.
+The agent needs fresh, correct data. The pipeline loads new order files from a folder.
 
 ```mermaid
 flowchart LR
-    G[Data generator] --> RAW[Raw files in S3]
-    RAW --> C[Check quality]
-    C -->|good rows| DB[DuckDB file]
+    G[New order files] --> C[Check quality]
+    C -->|good rows| V[New copy of the database]
     C -->|bad rows| Q[Quarantine folder]
-    DB --> V[New database version in S3]
-    V --> APP[Agent]
+    V -->|switch in one step| DB[DuckDB file]
+    DB --> APP[Agent]
 ```
 
 | Way | What happens |
 |---|---|
-| **Batch** | Once a day, load the full day's orders |
-| **Near real-time (small demo)** | Every few minutes, load only the new small files |
+| **Batch** | One run loads every waiting file |
+| **Near real-time (small demo)** | With `--every 60`, it looks for new files every minute |
+
+It runs on a laptop, started by hand. Files in S3 and a daily schedule on AWS are not built.
 
 **Quality checks:** no repeated order_id, no missing ids, every store and product exists, quantity and price above zero, dates in range.
 
@@ -200,7 +200,7 @@ flowchart LR
 - Running the same load twice must not add the same orders twice.
 - The pipeline builds a new database file, then the app switches to it. The app never reads a half-written file.
 
-**What happens to each order** (the invented data; storing the files in S3 is not built yet)
+**What happens to each order** (the invented data)
 
 | The row | What the pipeline does |
 |---|---|
@@ -232,7 +232,7 @@ Source: Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning Repo
 
 ## Return-risk model
 
-The agent says what happened. This small PyTorch model estimates what may happen: **how likely is this order to be returned?**
+The agent says what happened. This small model estimates what may happen: **how likely is this order to be returned?**
 
 1. **Start with statistics.** Test whether the earbuds gap (14% against 4%) is bigger than chance, and show a confidence interval.
 2. **Make a simple baseline.** Use logistic regression.
@@ -241,7 +241,7 @@ The agent says what happened. This small PyTorch model estimates what may happen
 5. **Compare honestly.** Most orders are not returned, so accuracy is misleading. Use PR-AUC and check that the probabilities are realistic.
 6. **Serve it** at `POST /predict/return-risk`.
 
-The data is invented and has one main pattern, so the network may not beat the baseline. If it does not, the README will say so and the simpler model will be used.
+**In short:** the network was not better than the simple model, so the API uses the simple one. The data is invented and has one main pattern, which both models find.
 
 ### Is the gap real, or only luck?
 
@@ -259,7 +259,7 @@ Run it with `uv run python -m src.model.return_statistics`.
 
 ### The simple model
 
-Logistic regression, on the practice exam: 2,054 orders, of which 98 were returned. The final exam is still closed.
+Logistic regression, on the practice exam: 2,054 orders, of which 98 were returned.
 
 | | PR-AUC (higher is better) | 95% range | Returns found in the riskiest 10% of orders |
 |---|---|---|---|
@@ -341,20 +341,19 @@ After the data or the model changes, run `uv run python -m src.model.save_points
 | Follow-up questions | "And in Q2?" keeps the topic |
 | Speed and cost | Seconds and tokens per question |
 
-Start with at least 10 questions, then grow to 30. Run the evals again after every prompt or model change.
+There are 30 questions. Run the evals again after every prompt or model change.
 
-**Comparison to report:** the full agent against one plain AI call with no rules and no reviewer. This shows whether the extra steps are worth it.
+**Comparison:** the full agent against one plain AI call with no rules and no reviewer. This shows whether the extra steps are worth it. The scores are in [Results](#results).
 
 ## Monitoring
 
 | Question | Where to look |
 |---|---|
-| What did each agent do? | LangSmith trace |
+| What did the agents do? | Audit log: the route, rules, every SQL try, reviews and AI models |
 | Is the app running? | `GET /health` |
-| Is it slow or failing? | CloudWatch: time taken, errors, retries |
-| How much is the AI costing? | Tokens per question, saved in the log |
-| Is the data fresh? | Time of the last good load, shown on the web page |
-| Do users like the answers? | Thumbs up or down on each answer |
+| Is it failing? | CloudWatch logs, and the error alarm |
+| Is it slow? | Seconds for each question, in the audit log |
+| Do users like the answers? | Thumbs up or down under each answer. `uv run python -m src.agents.show_feedback` lists the answers that did not help (on a laptop) |
 
 **Alerts that are built:** an email when the online app writes an error, and an email when AWS use passes $10 in a month. An alert for a failed data load is not built yet.
 
@@ -362,7 +361,7 @@ Start with at least 10 questions, then grow to 30. Run the evals again after eve
 
 ## AWS deployment
 
-The API, web page, secrets, audit log and cost alert are built (Step 10). GitHub Actions tests every upload and deploys the main version. An error alarm sends an email. Both are part of Step 11. S3 and the pipeline schedule in the picture are not built yet.
+The API, web page, secrets, audit log and cost alert are built (Step 10). GitHub Actions tests every upload and deploys the main version. An error alarm sends an email (Step 11).
 
 ```mermaid
 flowchart TD
@@ -371,25 +370,21 @@ flowchart TD
     ECR --> API
     B[Browser] -->|HTTPS| UI[Streamlit on ECS]
     UI -->|HTTPS and access key| API[FastAPI and LangGraph on ECS]
-    S3[(S3: database and model)] --> API
     SM[Secrets Manager] --> API
     API --> GEM[Gemini API]
     API --> CW[CloudWatch logs and alerts]
     API --> DDB[(DynamoDB: audit log)]
-    EB[EventBridge schedule] --> JOB[Pipeline task on ECS]
-    JOB --> S3
 ```
 
 | AWS service | Simple meaning | Its job here |
 |---|---|---|
 | ECR | A shelf for Docker images | Stores the app images |
 | ECS Express Mode on Fargate | Runs containers without managing servers | Runs the API and web page |
-| S3 | File storage | Keeps raw data, database versions and the model |
 | Secrets Manager | A locked drawer | Holds the API keys |
 | IAM | Permission cards | Gives each part only the access it needs |
 | DynamoDB | A simple online table | Keeps the audit log |
-| CloudWatch | Logs and alarms | Shows errors and speed |
-| EventBridge | An alarm clock | Starts the data pipeline |
+| CloudWatch | Logs and alarms | Keeps the logs and rings the error alarm |
+| SNS | Sends messages | Emails the alarm |
 
 **Why ECS Express Mode?** AWS App Runner used to be the easy choice, but it [closed to new customers on 30 April 2026](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html). AWS suggests [ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html), which also sets up the load balancer, HTTPS and scaling.
 
@@ -397,20 +392,21 @@ flowchart TD
 
 1. Secure the AWS account: turn on MFA and do not use the root user for daily work.
 2. **Set a budget alert before creating anything else.**
-3. Create the DynamoDB table for the audit log. The first version keeps the database and rules inside the Docker image. S3 is added with the data pipeline in Step 12.
+3. Create the DynamoDB table for the audit log. The database and rules are inside the Docker image.
 4. Put the API keys in Secrets Manager.
 5. Create IAM roles with the smallest access that works.
 6. Build the Docker images for the same processor type that ECS uses, then push them to ECR.
 7. Deploy the API and check `/health`.
 8. Deploy the web page and run every question in [What it must do](#what-it-must-do).
-9. Add logs, alarms and the pipeline schedule.
+9. Add logs and an alarm.
 10. Let GitHub Actions deploy after tests pass. Use short-lived AWS access (OIDC), not saved AWS keys.
-11. Practise going back to the previous version.
-12. Write a delete checklist, and use it when the demo is over.
+11. Write a delete script, and use it when the demo is over.
+
+Going back to an older version is possible with `./deploy/launch.sh VERSION`, but I have not practised it.
 
 **Things that are different online**
 
-- **Container files disappear on restart.** This is why the audit log goes to DynamoDB and the data to S3.
+- **Container files disappear on restart.** This is why the audit log goes to DynamoDB.
 - **Chat memory starts on one running copy.** It is lost on restart. Running many copies needs a shared memory store.
 - **A public link can be misused.** The demo needs an access key and a limit on questions per minute, or strangers could use up my AI quota.
 
@@ -437,7 +433,6 @@ flowchart TD
 | BM25 (rank-bm25) | Searches the rules by exact words |
 | Gemini Flash | The AI model, with a smaller Flash-Lite model as a backup when it is busy. It has a free tier with [limits](https://ai.google.dev/gemini-api/docs/rate-limits) |
 | scikit-learn, PyTorch | The baseline and the return-risk model |
-| LangSmith | Shows what happened in each step |
 | FastAPI | The backend |
 | Streamlit | The web page |
 | pytest | Tests the code |
@@ -445,22 +440,22 @@ flowchart TD
 | GitHub Actions | Runs the tests and deploys |
 | AWS | Runs the app online |
 
-**Planned folders**
+**Folders**
 
 ```text
-data/         generator and data dictionary
+data/         scripts that make the invented data
 rules/        company rules as short documents
 src/
   database/   tables, safe view and safe SQL runner
   retrieval/  Chroma and BM25 search
-  agents/     the agents and the LangGraph flow
+  agents/     the agents, the LangGraph flow and the audit log
   pipeline/   loading and quality checks
   model/      return-risk training and prediction
   api/        FastAPI
 ui/           Streamlit
 tests/        pytest
 evals/        questions, known answers and scores
-deploy/       Dockerfiles, AWS steps and delete checklist
+deploy/       AWS scripts
 ```
 
 ## Build plan
@@ -637,10 +632,10 @@ Each skill counts only when its step is ticked.
 | Full-stack development | FastAPI, data layer and Streamlit | 7 |
 | Reliability | Retry limits, tests and evals | 5, 8 |
 | Cloud | AWS deployment | 10 |
-| Observability | LangSmith, CloudWatch and alerts | 11 |
+| Observability | CloudWatch logs, error alarm, audit log and feedback | 11, 14 |
 | Batch and near real-time pipelines | Data pipeline | 12 |
 | Statistics and deep learning | Return-risk model, trained and served | 13 |
-| Governance | Safe SQL, private columns, audit log and versions | 2, 10 |
+| Governance | Safe SQL, private columns and audit log | 2, 10 |
 | Unclear business problem to technical design | Fiscal calendar, clear metric rules and written decisions | 3, 14 |
 | Working with non-technical people | User feedback and a plain-English demo | 14 |
 | Retail and sales analytics | Net sales, return rate and average order value | 1 to 6 |
@@ -685,8 +680,9 @@ The plain AI is the same model with the table list, but no company rules, memory
 
 | Return-risk model | PR-AUC on newer orders |
 |---|---|
-| Logistic regression | Not measured yet |
-| PyTorch network | Not measured yet |
+| Logistic regression (used) | 0.097 |
+| PyTorch network | 0.089 |
+| One rule: earbuds or not | 0.097 |
 
 ## Limits and scaling up
 
@@ -701,5 +697,7 @@ This project uses about 12,000 orders. It does **not** prove experience with ver
 | 4 tables in the prompt | Search for the right tables first |
 | One access key | Company login, with different access for each role |
 | Chat memory in one copy | A shared memory store |
+
+**Planned at first, but not built:** LangSmith traces, AI tokens for each question in the log (the evals do measure them), the time of the last data load on the page, a data dictionary file, version numbers for prompts and rules, files in S3, and a pipeline schedule on AWS.
 
 **Not in this version:** user accounts, private company data, very large data, sales forecasting.

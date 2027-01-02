@@ -5,7 +5,7 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-REPLY = {"answer": "There are 60 orders.", "warning": "Please check.", "understood_as": "How many orders?",
+REPLY = {"answer_id": "6f1f7f0e-0000-4000-8000-000000000001", "answer": "There are 60 orders.", "warning": "Please check.", "understood_as": "How many orders?",
          "columns": ["net_sales", "net_sales"], "rows": [[60.5, 60]], "more_rows": False,
          "sql_tries": [{"sql": "SELECT count(*) AS orders FROM sales", "error": None}],
          "rules": [{"title": "Gross sales", "text": "# Gross sales\n\nAll orders."}]}
@@ -54,6 +54,31 @@ def test_page_explains_problems_and_reports_only_real_errors(page, monkeypatch, 
     assert not page.exception
     assert message in page.error[0].value
     assert ("APP_ERROR" in capfd.readouterr().err) == rings
+
+
+def test_thumb_is_sent_with_the_number_of_the_answer(page, monkeypatch):
+    sent = []
+
+    def pretend_api(url, json, **kwargs):
+        sent.append((url.rsplit("/", 1)[1], json))
+        return httpx.Response(200, json=REPLY, request=httpx.Request("POST", url))
+    monkeypatch.setattr(httpx, "post", pretend_api)
+    page.chat_input[0].set_value("How many orders?").run()
+    assert [name for name, _ in sent] == ["ask"]  # Showing the thumbs sends nothing.
+    page.feedback[0].set_value(0).run()
+    assert sent[1:] == [("feedback", {"answer_id": REPLY["answer_id"], "liked": False})]
+    assert page.toast[0].value == "Thank you for your feedback."
+    assert "There are 60 orders." in [text.value for text in page.markdown]  # The answer stays on the page.
+
+
+def test_page_says_when_the_thumb_was_not_saved(page, monkeypatch, capfd):
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json=REPLY))
+    page.chat_input[0].set_value("How many orders?").run()
+    monkeypatch.setattr(httpx, "post", lambda url, **k: httpx.Response(500, request=httpx.Request("POST", url)))
+    page.feedback[0].set_value(1).run()
+    assert not page.exception
+    assert "could not be saved" in page.toast[0].value
+    assert "APP_ERROR feedback not saved" in capfd.readouterr().err
 
 
 def test_page_links_to_the_code(page):
