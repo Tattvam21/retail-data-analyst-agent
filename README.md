@@ -7,7 +7,7 @@ An AI assistant that answers business questions about a retail company in plain 
 A manager types: "What were net sales in Q1 of FY26, by region?"
 The assistant finds the company's rules, writes a safe SQL query, checks the answer, and shows the result with the SQL behind it.
 
-> **Status: Steps 1 to 10 and Step 12 are done.** The app has run on AWS and is put online only for demos, to save money. The boxes in the [build plan](#build-plan) show what is done.
+> **Status: Steps 1 to 12 are done.** The app has run on AWS and is put online only for demos, to save money. The boxes in the [build plan](#build-plan) show what is done.
 > This is a practice project. The company, customers and all numbers are invented.
 
 ## Contents
@@ -402,7 +402,7 @@ deploy/       Dockerfiles, AWS steps and delete checklist
 ### Phase 4: Online on AWS
 
 - [x] **Step 10: AWS deployment.** Done when the web page works from a phone, secrets are in Secrets Manager, and a budget alert is on.
-- [ ] **Step 11: Automatic deploys and monitoring.** Done when a failing test stops a deploy, and a test error triggers an alert.
+- [x] **Step 11: Automatic deploys and monitoring.** Done when a failing test stops a deploy, and a test error triggers an alert.
 
 ### Phase 5: Data engineering, machine learning and demo
 
@@ -532,6 +532,12 @@ ALERT_EMAIL=you@example.com ./deploy/create_alarm.sh
 ```
 
 After that, every upload to `main` runs [these steps](.github/workflows/check.yml): all tests, then build and upload the images, then update the app if it is online. A failing test stops everything after it. An offline app stays offline, so an upload never starts the hourly cost. GitHub stores no AWS key. It gets a pass that expires, works only for the `main` branch of this one project, and cannot read the secrets or the audit log.
+
+**Tested on the live app (2 January 2027):**
+
+- GitHub moved both parts to a new version in about 20 minutes, and the app answered all 414 checks during the update. AWS first sends 5% of visitors to the new version. Chats that started before the update are forgotten, because the chat memory lives in the old box.
+- The first try failed, because GitHub's role could not save new task settings. Checking the permissions offline did not show this. Only the live test did.
+- I took away the app's permission to write the audit log. The visitor still got an answer, and the alarm email arrived.
 
 ## Skills this project shows
 
