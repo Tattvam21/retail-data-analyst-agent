@@ -54,11 +54,15 @@ def get_orders(first: date, until: date, db_file: Path = DB_FILE) -> pd.DataFram
 
 def make_simple_model() -> Pipeline:
     """Logistic regression: every fact adds or takes away points, and the total becomes a chance."""
-    prepare = ColumnTransformer([
-        ("words", OneHotEncoder(handle_unknown="ignore"), WORDS),  # A value it never saw gets no points.
+    return make_pipeline(prepare_facts(), LogisticRegression(max_iter=1_000))
+
+
+def prepare_facts() -> ColumnTransformer:
+    """Turn the facts of an order into numbers. Every model uses the same ones."""
+    return ColumnTransformer([
+        ("words", OneHotEncoder(handle_unknown="ignore", sparse_output=False), WORDS),  # A value it never saw gets no points.
         ("numbers", StandardScaler(), NUMBERS),  # Puts prices and pieces on the same scale.
     ])
-    return make_pipeline(prepare, LogisticRegression(max_iter=1_000))
 
 
 def pr_auc(returned: np.ndarray, chance: np.ndarray, rng: np.random.Generator) -> float:
@@ -119,27 +123,35 @@ def points(model: Pipeline) -> list[tuple[str, float]]:
     return sorted(table.itertuples(index=False, name=None), key=lambda pair: -abs(pair[1]))
 
 
-def main() -> None:
-    past = get_orders(date(2000, 1, 1), PRACTICE_START)
-    practice = get_orders(PRACTICE_START, TEST_START)
-    model = make_simple_model().fit(past, past["returned"])
-    chances = simple_guesses(past, practice) | {"Simple model": model.predict_proba(practice)[:, 1]}
-    returned = practice["returned"].to_numpy(dtype=bool)
-
-    print(f"Learned from {len(past):,} orders. Practice exam: {len(practice):,} newer orders, {returned.sum()} returned.\n")
+def show_exam(past: pd.DataFrame, exam: pd.DataFrame, chances: dict[str, np.ndarray]) -> None:
+    """Print the scores. Each model is also compared with the one before it in the list."""
+    returned = exam["returned"].to_numpy(dtype=bool)
+    print(f"Learned from {len(past):,} orders. Exam: {len(exam):,} newer orders, {returned.sum()} returned.\n")
     print(f"{'':<26}{'PR-AUC':>8}{'95% range':>16}{'Error':>9}{'Found in top 10%':>18}")
     for name, chance in chances.items():
         s = score(returned, chance)
         print(f"{name:<26}{s.pr_auc:>8.3f}{f'{s.low:.3f} to {s.high:.3f}':>16}{s.error:>9.4f}{s.found:>18.0%}")
 
-    low, high = gain(returned, chances["Simple model"], chances["Earbuds or not"])
-    print(f"\nSimple model against 'Earbuds or not': PR-AUC {low:+.3f} to {high:+.3f}"
-          f" ({'better' if low > 0 else 'worse' if high < 0 else 'no clear winner'})")
+    print("\nIs it better? The gain in PR-AUC, 95% range:")
+    names = list(chances)
+    for name, other in zip(names[2:], names[1:]):  # The first guess is only there to show what "no skill" means.
+        low, high = gain(returned, chances[name], chances[other])
+        answer = "better" if low > 0 else "worse" if high < 0 else "no clear winner"
+        print(f"  {name} against {other}: {low:+.3f} to {high:+.3f} ({answer})")
 
     print("\nAre the chances realistic?")
-    earbuds = (practice["product"] == "Wireless Earbuds").to_numpy()
-    for name, group in [("Earbuds", earbuds), ("Other products", ~earbuds)]:
-        print(f"  {name:<16} model says {chances['Simple model'][group].mean():.1%}, really returned {returned[group].mean():.1%}")
+    earbuds = (exam["product"] == "Wireless Earbuds").to_numpy()
+    for group_name, group in [("Earbuds", earbuds), ("Other products", ~earbuds)]:
+        says = ", ".join(f"{name} {chances[name][group].mean():.1%}" for name in names[2:])
+        print(f"  {group_name}: really returned {returned[group].mean():.1%}. Chances: {says}")
+
+
+def main() -> None:
+    past = get_orders(date(2000, 1, 1), PRACTICE_START)
+    practice = get_orders(PRACTICE_START, TEST_START)
+    model = make_simple_model().fit(past, past["returned"])
+    chances = simple_guesses(past, practice) | {"Simple model": model.predict_proba(practice)[:, 1]}
+    show_exam(past, practice, chances)
     print("\nStrongest points:")
     for name, value in points(model)[:6]:
         print(f"  {name:<30}{value:+.2f}")

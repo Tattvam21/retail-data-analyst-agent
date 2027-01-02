@@ -276,6 +276,26 @@ Two mistakes I found while checking:
 
 Run it with `uv run python -m src.model.return_risk`.
 
+### The PyTorch network
+
+One layer of 16 neurons, 337 numbers to learn. It gets the same facts, the same old orders and the same practice exam. It stops learning when that no longer helps on orders it is not learning from.
+
+| | PR-AUC | 95% range | Returns found in the riskiest 10% of orders |
+|---|---|---|---|
+| Simple model | 0.073 | 0.051 to 0.109 | 21% |
+| PyTorch network | 0.062 | 0.046 to 0.089 | 21% |
+
+**There is no clear winner** (difference −0.039 to +0.010).
+
+- **The network is not broken.** I also gave both models invented orders with a hidden combination of product and region. There the network scored 0.349 of a possible 0.351, and the simple model 0.199. So it can learn more, but our shop data has nothing more to learn.
+- **It depends on a lucky start.** With 20 different random starts, the score went from 0.060 to 0.091. None was clearly better than the simple model, and 2 were clearly worse. Showing only the best start would have been cheating.
+
+Run it with `uv run python -m src.model.network`.
+
+### The final exam
+
+**The rule, written before the exam was opened:** the simple model is used, unless the network is clearly better on the orders from October to December 2026. It is faster, smaller and easier to explain. Both models learn from all orders before October, and the exam is opened once.
+
 ## Tests and evals
 
 **Tests** check the code. They run with pytest and do not call the AI model.
