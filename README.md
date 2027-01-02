@@ -243,6 +243,20 @@ The agent says what happened. This small PyTorch model estimates what may happen
 
 The data is invented and has one main pattern, so the network may not beat the baseline. If it does not, the README will say so and the simpler model will be used.
 
+### Is the gap real, or only luck?
+
+I compared 20 groups (products, regions, customer groups and number of pieces) with all other orders. For each one, I dealt the returns out at random 100,000 times, to see how big a gap luck alone can make. Only orders before October 2026 are used, because the newer ones are kept to test the models.
+
+| Group | Returned | Others | True gap, 95% range | Answer |
+|---|---|---|---|---|
+| Wireless Earbuds | 15.3% | 4.0% | +9.1 to +13.9 points | **Real** |
+| Orders of 3 pieces | 7.8% | 5.0% | +0.6 to +5.8 points | Could be luck |
+| The other 18 groups | | | | Could be luck |
+
+**Why 3 pieces is not "real":** alone, its range is above zero and it looks convincing. But when we look at 20 groups, one of them often stands out by luck, so the check is stricter. I tested this on 200 shops with no pattern at all. Without the stricter rule, 108 of 200 reports showed a false pattern. With it, 8 of 200 did, which is under the 5% limit.
+
+Run it with `uv run python -m src.model.return_statistics`.
+
 ## Tests and evals
 
 **Tests** check the code. They run with pytest and do not call the AI model.

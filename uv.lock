@@ -3211,7 +3211,7 @@ wheels = [
 name = "retail-data-analyst-agent"
 version = "0.1.0"
 source = { virtual = "." }
-default-groups = ["dev", "pipeline", "ui"]
+default-groups = ["dev", "model", "pipeline", "ui"]
 dependencies = [
     { name = "boto3" },
     { name = "chromadb" },
@@ -3229,6 +3229,9 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
+]
+model = [
+    { name = "numpy" },
 ]
 pipeline = [
     { name = "python-calamine" },
@@ -3256,6 +3259,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.2.0" }]
+model = [{ name = "numpy", specifier = ">=2.6.0" }]
 pipeline = [{ name = "python-calamine", specifier = ">=0.12.0" }]
 ui = [
     { name = "httpx", specifier = ">=0.29.0" },
