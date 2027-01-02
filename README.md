@@ -172,7 +172,7 @@ These are checked by code, not only written in the prompt.
 - **Audit log:** save every question, query, result status and AI model used, in `data/audit_log.jsonl` on a laptop and in DynamoDB online
 - **Feedback:** a thumb up or down is a new line in the audit log. Old lines are never changed
 - **Secrets:** keys stay in `.env` on my laptop and in AWS Secrets Manager online. `.env` is never uploaded to GitHub
-- **Outside services:** questions and results go to Gemini, so only invented data is allowed here
+- **Outside services:** questions and results go to Gemini, and to LangSmith when it is switched on, so only invented data is allowed here
 
 ## Data pipeline
 
@@ -351,6 +351,7 @@ There are 30 questions. Run the evals again after every prompt or model change.
 | Question | Where to look |
 |---|---|
 | What did the agents do? | Audit log: the route, rules, every SQL try, reviews and AI models |
+| What did each agent see and answer? | LangSmith, on a laptop: every step, with its seconds and tokens. Off without a key, and not used online |
 | Is the app running? | `GET /health` |
 | Is it failing? | CloudWatch logs, and the error alarm |
 | Is it slow? | Seconds for each question, in the audit log |
@@ -430,6 +431,7 @@ Going back to an older version is possible with `./deploy/launch.sh VERSION`, bu
 | sqlglot | Reads the SQL so it can be checked before it runs |
 | LangChain | Connects to the AI model |
 | LangGraph | Controls the steps, loops and memory |
+| LangSmith | Shows what each agent did, on a laptop |
 | Chroma | Vector database that searches the rules by meaning |
 | BM25 (rank-bm25) | Searches the rules by exact words |
 | Gemini Flash | The AI model, with a smaller Flash-Lite model as a backup when it is busy. It has a free tier with [limits](https://ai.google.dev/gemini-api/docs/rate-limits) |
@@ -533,6 +535,8 @@ To chat and ask follow-up questions, leave the question out:
 uv run python -m src.agents.team
 ```
 
+**To see what each agent did,** make a free [LangSmith](https://smith.langchain.com) account and fill in the LangSmith lines in `.env`. Without them, nothing is sent. Use the address of your account's [region](https://docs.langchain.com/langsmith/cloud-regions), or a good key is refused.
+
 **To use the web page,** start the backend in one terminal:
 
 ```bash
@@ -633,7 +637,7 @@ Each skill counts only when its step is ticked.
 | Full-stack development | FastAPI, data layer and Streamlit | 7 |
 | Reliability | Retry limits, tests and evals | 5, 8 |
 | Cloud | AWS deployment | 10 |
-| Observability | CloudWatch logs, error alarm, audit log and feedback | 11, 14 |
+| Observability | LangSmith, CloudWatch logs, error alarm, audit log and feedback | 11, 14 |
 | Batch and near real-time pipelines | Data pipeline | 12 |
 | Statistics and deep learning | Return-risk model, trained and served | 13 |
 | Governance | Safe SQL, private columns and audit log | 2, 10 |
@@ -701,6 +705,6 @@ This project uses about 12,000 orders. It does **not** prove experience with ver
 | One access key | Company login, with different access for each role |
 | Chat memory in one copy | A shared memory store |
 
-**Planned at first, but not built:** LangSmith traces, AI tokens for each question in the log (the evals do measure them), the time of the last data load on the page, a data dictionary file, version numbers for prompts and rules, files in S3, and a pipeline schedule on AWS.
+**Planned at first, but not built:** AI tokens for each question in our own log (the evals measure them, and LangSmith shows them), the time of the last data load on the page, a data dictionary file, version numbers for prompts and rules, files in S3, and a pipeline schedule on AWS.
 
 **Not in this version:** user accounts, private company data, very large data, sales forecasting.

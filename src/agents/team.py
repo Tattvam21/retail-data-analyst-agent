@@ -12,6 +12,7 @@ from typing import TypedDict
 from uuid import uuid4
 
 import duckdb
+from dotenv import load_dotenv
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
@@ -20,7 +21,7 @@ from src.agents import prompts
 from src.agents.audit_log import LOG_FILE, save_log
 from src.agents.data_values import describe_values
 from src.agents.fiscal_dates import describe_dates
-from src.agents.llm import AIServiceError, MissingKeyError, ask_ai
+from src.agents.llm import ENV_FILE, AIServiceError, MissingKeyError, ask_ai
 from src.agents.number_check import unknown_numbers
 from src.database.safe_sql import DB_FILE, QueryResult, UnsafeQueryError, run_safe_query
 from src.retrieval.rules_search import Rule, load_rules, search_rules
@@ -56,6 +57,7 @@ class Team:
     """ask, db_file and log_file can be replaced, so tests need no AI or real data."""
 
     def __init__(self, ask=ask_ai, db_file: Path = DB_FILE, log_file: Path = LOG_FILE):
+        load_dotenv(ENV_FILE)  # LangSmith must know its settings before the first question.
         self.ask, self.db_file, self.log_file = ask, db_file, log_file
         self.graph = self.build_graph()
 

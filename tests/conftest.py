@@ -1,9 +1,13 @@
 """Shared by all tests."""
 
+import os
+
 import duckdb
 import pytest
 
 from src.database.build_database import CREATE_SAFE_VIEW, CREATE_TABLES
+
+os.environ["LANGSMITH_TRACING"] = "false"  # Tests must never send anything to LangSmith. This wins over .env.
 
 
 @pytest.fixture
