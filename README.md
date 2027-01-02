@@ -236,8 +236,8 @@ The agent says what happened. This small PyTorch model estimates what may happen
 
 1. **Start with statistics.** Test whether the earbuds gap (14% against 4%) is bigger than chance, and show a confidence interval.
 2. **Make a simple baseline.** Use logistic regression.
-3. **Train a small PyTorch network** on product category, price, quantity, region, segment and month.
-4. **Test it fairly.** Train on older orders and test on newer ones.
+3. **Train a small PyTorch network** on product, price, quantity, region and customer group, the same facts as the baseline.
+4. **Test it fairly.** Learn from older orders (to June 2026), compare on a practice exam (July to September), and open the final exam (October to December) only once, when both models are finished.
 5. **Compare honestly.** Most orders are not returned, so accuracy is misleading. Use PR-AUC and check that the probabilities are realistic.
 6. **Serve it** at `POST /predict/return-risk`.
 
@@ -256,6 +256,25 @@ I compared 20 groups (products, regions, customer groups and number of pieces) w
 **Why 3 pieces is not "real":** alone, its range is above zero and it looks convincing. But when we look at 20 groups, one of them often stands out by luck, so the check is stricter. I tested this on 200 shops with no pattern at all. Without the stricter rule, 108 of 200 reports showed a false pattern. With it, 8 of 200 did, which is under the 5% limit.
 
 Run it with `uv run python -m src.model.return_statistics`.
+
+### The simple model
+
+Logistic regression, on the practice exam: 2,054 orders, of which 98 were returned. The final exam is still closed.
+
+| | PR-AUC (higher is better) | 95% range | Returns found in the riskiest 10% of orders |
+|---|---|---|---|
+| Same chance for everyone | 0.051 | 0.038 to 0.067 | 11% |
+| One rule: earbuds or not | 0.072 | 0.051 to 0.103 | 21% |
+| Simple model | 0.073 | 0.051 to 0.109 | 21% |
+
+**The model learned the earbuds pattern by itself, but it is not better than the one-line rule.** That is the right result, because the invented data has no other pattern. All scores are low for the same reason: most returns here are pure chance, and no model can predict chance.
+
+Two mistakes I found while checking:
+
+- **The month made the chances too high.** The model had never seen July to September, so it could not give those months any points. With one year of data, the month is left out.
+- **The usual PR-AUC formula was unfair to the simple rule,** because it punishes orders with the same chance. In 200 invented shops where the model could not be better, it was called "better" 161 times. Putting equal orders in random order brought this down to 1.
+
+Run it with `uv run python -m src.model.return_risk`.
 
 ## Tests and evals
 
