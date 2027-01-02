@@ -56,6 +56,10 @@ def test_page_explains_problems_and_reports_only_real_errors(page, monkeypatch, 
     assert ("APP_ERROR" in capfd.readouterr().err) == rings
 
 
+def test_page_links_to_the_code(page):
+    assert "github.com/Tattvam21/retail-data-analyst-agent" in " ".join(text.value for text in page.caption)
+
+
 def test_new_chat_clears_the_page(page, monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json=REPLY))
     page.chat_input[0].set_value("How many orders?").run()

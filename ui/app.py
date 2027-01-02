@@ -133,7 +133,8 @@ if "chat_id" not in st.session_state:
     start_new_chat()
 
 st.write("Ask about sales, products, stores, returns or company rules.")
-st.caption("Practice project. The company and all numbers are invented.")
+st.caption("Practice project. The company and all numbers are invented. "
+           "[See the code on GitHub](https://github.com/Tattvam21/retail-data-analyst-agent)")
 
 with st.sidebar:
     st.button("New chat", on_click=start_new_chat, width="stretch")
